@@ -16,7 +16,9 @@ from replyline import paths
 DEFAULTS: dict = {
     "server": {"port": 5188, "publicUrl": ""},  # publicUrl: the Tailscale https URL the phone loads
     "context": {"yellow": "60%", "red": "80%"},  # tokens, or a % of the model's window
-    "cache": {"showAfterMin": 15, "yawnMin": 10},  # hide while obviously warm; 🥱 near expiry
+    # minutes, or a % of the turn's cache TTL (T3 reports it for Claude: 5 min or 1 h).
+    # showAfterMin: idle time before the small row shows the clock; yawnMin: time left when 🥱 shows.
+    "cache": {"showAfterMin": "25%", "yawnMin": "17%"},
     "audio": {"stopOnNewMessage": True},
     "show": {"on": ["phone"]},  # phone | desktop
     # voices are "<engine>:<voice>"; engine settings go in tts.<engine> (see replyline.tts)
@@ -53,13 +55,31 @@ def load() -> dict:
 def update(patch: dict) -> dict:
     """Merge `patch` into the user's file (atomic write) and return the new full config."""
     with _write:
-        data = merge(user_file(), patch)
-        f = config_file()
-        f.parent.mkdir(parents=True, exist_ok=True)
-        tmp = f.with_name(f".{f.name}.{os.getpid()}.tmp")
-        tmp.write_text(json.dumps(data, indent=2) + "\n")
-        tmp.replace(f)
+        _save(merge(user_file(), patch))
     return load()
+
+
+def unset(section: str, keys: tuple[str, ...]) -> dict:
+    """Drop `section.<key>` from the user's file so the defaults apply again; return the new full config."""
+    with _write:
+        data = user_file()
+        sec = data.get(section)
+        if isinstance(sec, dict):
+            for k in keys:
+                sec.pop(k, None)
+            if not sec:
+                data.pop(section)
+        _save(data)
+    return load()
+
+
+def _save(data: dict) -> None:
+    """Atomic write of the user's file. Hold `_write`."""
+    f = config_file()
+    f.parent.mkdir(parents=True, exist_ok=True)
+    tmp = f.with_name(f".{f.name}.{os.getpid()}.tmp")
+    tmp.write_text(json.dumps(data, indent=2) + "\n")
+    tmp.replace(f)
 
 
 def page_config(cfg: dict | None = None) -> dict:

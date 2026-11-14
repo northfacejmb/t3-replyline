@@ -15,7 +15,7 @@ def test_defaults_when_no_file(env: SimpleNamespace) -> None:
 def test_user_values_merge_one_level_deep(write_config: Callable[..., Path]) -> None:
     write_config(cache={"yawnMin": 5}, tts={"default": "piper:amy", "kokoro": {"model": "/m.onnx"}})
     cfg = config.load()
-    assert cfg["cache"] == {"showAfterMin": 15, "yawnMin": 5}
+    assert cfg["cache"] == {"showAfterMin": "25%", "yawnMin": 5}
     assert cfg["tts"]["default"] == "piper:amy" and cfg["tts"]["favorites"] == ["kokoro:bm_fable"]
     assert cfg["tts"]["kokoro"] == {"speed": 1.2, "model": "/m.onnx"}
 
@@ -28,7 +28,7 @@ def test_corrupt_file_falls_back_to_defaults(env: SimpleNamespace) -> None:
 
 def test_load_returns_a_copy(env: SimpleNamespace) -> None:
     config.load()["cache"]["yawnMin"] = 999
-    assert config.DEFAULTS["cache"]["yawnMin"] == 10
+    assert config.DEFAULTS["cache"]["yawnMin"] == "17%"
 
 
 def test_page_config_hides_server_and_tts(write_config: Callable[..., Path]) -> None:

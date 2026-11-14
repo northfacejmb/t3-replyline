@@ -220,12 +220,14 @@ class T3DB:
         max_tokens: int | None = 200_000,
         out: int | None = 1_200,
         cache_expires: str | None = None,
+        cache_ttl_ms: int | None = None,
         model: object = "claude-opus-4-7",
     ) -> None:
         usage = {
             "usedTokens": used,
             "maxTokens": max_tokens,
             "outputTokens": out,
+            "promptCacheTtlMs": cache_ttl_ms,
             "promptCacheExpiresAt": cache_expires,
         }
         payload = {"model": model, "tokenUsage": {k: v for k, v in usage.items() if v is not None}}
