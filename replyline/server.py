@@ -64,14 +64,14 @@ class Handler(BaseHTTPRequestHandler):
         _, _, code = self.resolve()
         return bool(code)
 
-    def do_OPTIONS(self) -> None:  # noqa: N802
+    def do_OPTIONS(self) -> None:
         if not self.cors_ok():
             return self.send(403, b"forbidden", "text/plain")
         self.send(204, b"", "text/plain", {"Access-Control-Allow-Methods": "GET, POST",
                                            "Access-Control-Allow-Headers": security.ACTION_HEADER,
                                            "Access-Control-Max-Age": "600"})
 
-    def do_POST(self) -> None:  # noqa: N802
+    def do_POST(self) -> None:
         thread, turn, code = self.resolve()
         path = urlparse(self.path).path
         if not thread or not turn:
@@ -85,7 +85,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, codes().code_for(thread, turn).encode(), "text/plain")
         self.send(404, b"not found", "text/plain")
 
-    def do_GET(self) -> None:  # noqa: N802
+    def do_GET(self) -> None:
         path = urlparse(self.path).path
         try:
             thread, turn, code = self.resolve()

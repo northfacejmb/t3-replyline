@@ -8,7 +8,7 @@ To add one: subclass Engine in a new module, register it in ENGINES, add tests.
 from __future__ import annotations
 
 import threading
-from typing import Callable
+from collections.abc import Callable
 
 import numpy as np
 

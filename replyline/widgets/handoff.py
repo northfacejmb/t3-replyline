@@ -37,14 +37,14 @@ def compose(thread: str, t: dict, asked: str, reply: str) -> dict:
     if same:
         parts = [
             "I cleared this session because its prompt cache was cold. Continue the work from here.",
-            f"Everything before the /clear is still in this T3 thread ({thread}). "
-            "If you need more context, read it with t3_thread_read.",
+            (f"Everything before the /clear is still in this T3 thread ({thread}). "
+             "If you need more context, read it with t3_thread_read."),
         ]
     else:
         parts = [
             f'Continue the work from T3 thread {thread} ("{title}").',
-            "That thread's prompt cache is cold, so this fresh thread picks it up instead. "
-            "If you need more context, read that thread with t3_thread_read.",
+            ("That thread's prompt cache is cold, so this fresh thread picks it up instead. "
+             "If you need more context, read that thread with t3_thread_read."),
         ]
     if t.get("worktreePath"):
         parts.append(f"It worked in {t['worktreePath']}.")
@@ -68,15 +68,15 @@ def start_handoff(thread: str, turn: str) -> dict:
     if h["same"]:
         def run() -> None:
             # /clear first and wait for it, so the hand-off lands in the fresh session
-            subprocess.run([cli, "thread", "send", "--wait", thread, "/clear"], capture_output=True, timeout=300)
+            subprocess.run([cli, "thread", "send", "--wait", thread, "/clear"], capture_output=True, timeout=300, check=False)
             subprocess.run([cli, "thread", "send", thread, "-"], input=h["text"], capture_output=True,
-                           text=True, timeout=60)
+                           text=True, timeout=60, check=False)
         threading.Thread(target=run, daemon=True).start()
         return {"ok": True, "same": True}
     args = [cli, "thread", "start", "--json", "--title", h["title"][:80]]
     if h.get("provider") and h.get("model"):
         args += ["--provider", h["provider"], "--model", h["model"]]
-    r = subprocess.run(args + [h["project"], "-"], input=h["text"], capture_output=True, text=True, timeout=60)
+    r = subprocess.run(args + [h["project"], "-"], input=h["text"], capture_output=True, text=True, timeout=60, check=False)
     if r.returncode != 0:
         return {"error": (r.stderr or r.stdout).strip()[-300:]}
     try:

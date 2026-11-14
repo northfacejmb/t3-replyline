@@ -28,7 +28,7 @@ from replyline.speech import sentences, speech_text
 MAX_AGE_DAYS = 7
 SEG_MIN, SEG_MAX = 2.0, 6.0  # seconds per HLS segment
 SYNTH_LOCK = threading.Lock()
-CHUNKS: "OrderedDict[str, tuple[np.ndarray, int]]" = OrderedDict()  # (engine key, sentence) -> audio
+CHUNKS: OrderedDict[str, tuple[np.ndarray, int]] = OrderedDict()  # (engine key, sentence) -> audio
 
 
 def reply_state(thread: str, turn: str | None) -> tuple[str | None, str, bool]:
@@ -66,7 +66,7 @@ def encode(samples: np.ndarray, rate: int, out: Path, fmt: str, offset: float = 
 def probe_duration(path: Path) -> float | None:
     real = subprocess.run(
         ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(path)],
-        capture_output=True, text=True,
+        capture_output=True, text=True, check=False,
     ).stdout.strip()
     return float(real) if real else None
 

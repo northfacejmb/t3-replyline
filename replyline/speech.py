@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import re
 
-UUID = re.compile(r"\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b", re.I)
+UUID = re.compile(r"\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b", re.IGNORECASE)
 URL = re.compile(r"https?://\S+")
-HEX = re.compile(r"\b[0-9a-f]{12,}\b", re.I)
-CODE_FENCE = re.compile(r"```.*?```", re.S)
+HEX = re.compile(r"\b[0-9a-f]{12,}\b", re.IGNORECASE)
+CODE_FENCE = re.compile(r"```.*?```", re.DOTALL)
 
 
 def clean_markdown(text: str) -> str:
@@ -18,11 +18,11 @@ def clean_markdown(text: str) -> str:
     text = re.sub(r"`([^`]+)`", r"\1", text)  # inline code
     text = re.sub(r"!\[([^\]]*)\]\([^)]*\)", r"\1", text)  # images -> alt
     text = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", text)  # links -> text
-    text = re.sub(r"^\s{0,3}#{1,6}\s*", "", text, flags=re.M)  # headers
-    text = re.sub(r"^\s*>+\s?", "", text, flags=re.M)  # blockquotes
-    text = re.sub(r"^\s*([-*_])(?:\s*\1){2,}\s*$", "", text, flags=re.M)  # rules
-    text = re.sub(r"^\s*[-*+]\s+", "", text, flags=re.M)  # bullets
-    text = re.sub(r"^\s*\d+\.\s+", "", text, flags=re.M)  # numbered list markers
+    text = re.sub(r"^\s{0,3}#{1,6}\s*", "", text, flags=re.MULTILINE)  # headers
+    text = re.sub(r"^\s*>+\s?", "", text, flags=re.MULTILINE)  # blockquotes
+    text = re.sub(r"^\s*([-*_])(?:\s*\1){2,}\s*$", "", text, flags=re.MULTILINE)  # rules
+    text = re.sub(r"^\s*[-*+]\s+", "", text, flags=re.MULTILINE)  # bullets
+    text = re.sub(r"^\s*\d+\.\s+", "", text, flags=re.MULTILINE)  # numbered list markers
     text = re.sub(r"\*\*\*([^*]+)\*\*\*", r"\1", text)  # bold italic
     text = re.sub(r"\*\*([^*]+)\*\*", r"\1", text)  # bold
     text = re.sub(r"\*([^*\n]+)\*", r"\1", text)  # italic

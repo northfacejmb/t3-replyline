@@ -24,7 +24,7 @@ class Kokoro(Engine):
         return (Path(self.cfg.get("model") or d / MODEL).expanduser(),
                 Path(self.cfg.get("voices") or d / VOICES).expanduser())
 
-    def model(self):  # noqa: ANN201 — kokoro_onnx.Kokoro
+    def model(self):
         model, voices = self.files()
         with _load:
             k = (str(model), str(voices))
