@@ -13,6 +13,7 @@ GET  /handoff.json?c=<code>  hand-off preview
 GET  /voices.json?c=<code>   voices of the installed engines, favorites, default, key status, prices
 GET  /sample?c=<code>&v=<voice>  a short sample in that voice (m4a, cached on disk)
 POST /voice-settings?c=<code>&v=<voice>&star=1|0&default=1  star/unstar, set default (header X-Replyline: 1)
+POST /context-settings?c=<code>&yellow=<t>&red=<t> | &reset=1  context ring thresholds (header X-Replyline: 1)
 POST /handoff?c=<code>       /clear + hand off (header X-Replyline: 1)
 POST /prepare?thread=&turn=  start synthesis, return the turn's code (local token only; hooks)
 
@@ -30,6 +31,7 @@ from urllib.parse import parse_qs, quote, urlparse
 
 from replyline import audio, config, paths, security, t3db, tts
 from replyline.speech import timing
+from replyline.widgets import context
 from replyline.widgets.handoff import handoff, start_handoff
 from replyline.widgets.stats import turn_stats
 
@@ -107,6 +109,22 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(400, str(e).encode(), "text/plain")
             config.update({"tts": patch})
             return self.send(200, json.dumps(patch).encode(), "application/json")
+        if path == "/context-settings":
+            if self.headers.get(security.ACTION_HEADER) != "1" or not code:
+                return self.send(403, b"forbidden", "text/plain")
+            qs = parse_qs(urlparse(self.path).query, keep_blank_values=True)
+            params = {k: v[0] for k, v in qs.items() if k != "c"}
+            try:
+                if any(len(v) > 1 for v in qs.values()):
+                    raise ValueError("each setting once")
+                if params == {"reset": "1"}:
+                    cfg = config.unset("context", context.KEYS)
+                else:
+                    window = turn_stats(thread, turn).get("max")
+                    cfg = config.update({"context": context.patch(params, config.load()["context"], window)})
+            except ValueError as e:
+                return self.send(400, str(e).encode(), "text/plain")
+            return self.send(200, json.dumps({"context": cfg["context"]}).encode(), "application/json")
         if path == "/prepare" and code is None:  # local token only
             audio.job(thread, turn)
             return self.send(200, codes().code_for(thread, turn).encode(), "text/plain")
