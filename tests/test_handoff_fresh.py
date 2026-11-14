@@ -65,7 +65,7 @@ def test_flag_present_sends_to_same_thread_for_every_provider(tmp_path, monkeypa
     log = fake_t3(tmp_path, HELP_FRESH, monkeypatch)
     stub_exchange(monkeypatch, provider)
     r = handoff.start_handoff("th-1", "turn-1")
-    assert r == {"ok": True, "same": True}
+    assert r == {"ok": True, "same": True, "fresh": True}
     sends = [c for c in log.read_text().splitlines() if "--help" not in c]
     assert sends == ["thread send --fresh-context th-1 -"]  # no /clear, no new thread
     assert "I cleared this session" in (tmp_path / "stdin.txt").read_text()
@@ -97,10 +97,14 @@ def test_compose_text_fits_each_path():
     cold = handoff.compose("th-1", THREAD, "asked", "replied")  # codex, no flag: new thread
     assert not cold["same"] and cold["text"].startswith('Continue the work from T3 thread th-1 ("Fix login")')
     fresh = handoff.compose("th-1", THREAD, "asked", "replied", fresh=True)  # codex, flag: same thread
-    assert fresh["same"] and fresh["text"].startswith("I cleared this session")
+    assert fresh["same"] and fresh["fresh"] and fresh["text"].startswith("I cleared this session")
     assert "Continue the work from T3 thread" not in fresh["text"]
     claude = handoff.compose("th-1", {**THREAD, "modelSelection": {"instanceId": "claudeAgent"}}, "a", "b")
-    assert claude["same"] and claude["text"] == fresh["text"].replace("asked", "a").replace("replied", "b")
+    assert (
+        claude["same"]
+        and not claude["fresh"]
+        and claude["text"] == fresh["text"].replace("asked", "a").replace("replied", "b")
+    )
 
 
 def test_preview_follows_detection(tmp_path, monkeypatch):

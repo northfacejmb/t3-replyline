@@ -82,6 +82,7 @@ def compose(thread: str, t: dict, asked: str, reply: str, fresh: bool = False) -
         "provider": provider,
         "model": sel.get("model"),
         "same": same,
+        "fresh": fresh,  # same thread via the CLI's fresh-context flag (else Claude's literal /clear)
     }
 
 
@@ -107,7 +108,7 @@ def start_handoff(thread: str, turn: str) -> dict:
         )
         if r.returncode != 0:
             return {"error": (r.stderr or r.stdout).strip()[-300:]}
-        return {"ok": True, "same": True}
+        return {"ok": True, "same": True, "fresh": True}
     if h["same"]:
 
         def run() -> None:

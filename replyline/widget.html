@@ -225,13 +225,13 @@ async function fresh(b){
   if(!b.dataset.armed){b.dataset.armed=1;b.innerHTML='Tap again to confirm';
     setTimeout(()=>{if(!b.dataset.busy){delete b.dataset.armed;b.innerHTML=FR}},4000);return}
   b.dataset.busy=1;b.innerHTML='Sending…';
-  try{const j=await(await fetch('handoff?'+QS,{method:'POST',headers:{'X-Replyline':'1'}})).json();b.innerHTML=j.ok?OK+(j.same?'Cleared, hand-off sent':'New thread started'):'Failed: '+esc((j.error||'').slice(0,60))}
+  try{const j=await(await fetch('handoff?'+QS,{method:'POST',headers:{'X-Replyline':'1'}})).json();b.innerHTML=j.ok?OK+(j.fresh?'Fresh context, hand-off sent':j.same?'Cleared, hand-off sent':'New thread started'):'Failed: '+esc((j.error||'').slice(0,60))}
   catch(e){b.textContent='Failed'}}
 fr2.onclick=e=>{e.preventDefault();fresh(fr2)};
 cx.onclick=()=>{a.pause();if(a.currentTime>1)st(KEY,a.currentTime);resume=+st(KEY)||0;
   a.removeAttribute('src');a.load();document.body.classList.remove('on','pick')};  // stop; the next play asks for the voice again
 let hfLoaded=false;
-function loadHandoff(){if(hfLoaded)return;hfLoaded=true;fetch('handoff.json?'+QS).then(r=>r.json()).then(j=>{hp.textContent=j.text||'';if(j.same===false){FR=NEW+'Hand off to new thread';fr2.innerHTML=FR}}).catch(()=>hfLoaded=false)}
+function loadHandoff(){if(hfLoaded)return;hfLoaded=true;fetch('handoff.json?'+QS).then(r=>r.json()).then(j=>{hp.textContent=j.text||'';if(j.same===false){FR=NEW+'Hand off to new thread';fr2.innerHTML=FR}else if(j.fresh){FR=ER+'<span>Fresh context</span><span class=mu>+ hand off</span>';fr2.innerHTML=FR}}).catch(()=>hfLoaded=false)}
 addEventListener('resize',()=>{if(innerHeight>200)loadHandoff()});if(innerHeight>200)loadHandoff();
 
 /* ---- voice picker: browse, hear a sample, star favorites, set the default ---- */
