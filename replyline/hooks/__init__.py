@@ -8,7 +8,11 @@ EVENTS = ("prompt", "stop")
 
 def run(harness: str, event: str) -> None:
     if harness == "claude":
-        from replyline.hooks.claude import main
+        from replyline.hooks import claude as adapter
+    elif harness == "codex":
+        from replyline.hooks import codex as adapter
     else:
         raise SystemExit(f"replyline: no hook for {harness!r} yet")
-    main(event)
+    from replyline.hooks.core import main
+
+    main(adapter, event)
