@@ -132,7 +132,7 @@ def push(
     return 1 if failed and strict else 0
 
 
-def main(argv: list[str] | None = None) -> int:
+def main(argv: list[str] | None = None, runner: Any = None) -> int:
     argv = sys.argv[1:] if argv is None else argv
     args = build_parser().parse_args(argv)
     if args.cmd == "serve":
@@ -149,7 +149,8 @@ def main(argv: list[str] | None = None) -> int:
     from replyline.setup import doctor, remote, wizard
     from replyline.setup.runner import Runner
 
-    runner = Runner(dry_run=getattr(args, "dry_run", False))
+    runner = runner or Runner()
+    runner.dry_run = runner.dry_run or getattr(args, "dry_run", False)
     try:
         if args.cmd == "setup":
             return wizard.run_setup(args, argv[1:], runner)

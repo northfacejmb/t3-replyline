@@ -94,7 +94,13 @@ def load(path: Path, runner: Runner) -> dict:
 
 
 def backup_path(path: Path) -> Path:
-    return path.with_name(f"{path.name}.bak-replyline-{time.strftime('%Y%m%d-%H%M%S')}")
+    """A timestamped sibling that does not exist yet (never overwrites an earlier backup)."""
+    base = f"{path.name}.bak-replyline-{time.strftime('%Y%m%d-%H%M%S')}"
+    out, n = path.with_name(base), 1
+    while out.exists():
+        n += 1
+        out = path.with_name(f"{base}-{n}")
+    return out
 
 
 def save(path: Path, before: dict, after: dict, runner: Runner) -> bool:
