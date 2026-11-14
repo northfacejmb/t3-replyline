@@ -1,7 +1,7 @@
 """Vercel AI Gateway speech models (default: Gemini TTS). Paid per character.
 
-Key: env VERCEL_AI_GATEWAY_KEY or AI_GATEWAY_API_KEY, else the "ai-gateway" secret.
-Settings (tts.gateway): model, instructions (speaking style), voices (override the Gemini list), pricePer1k.
+Key: env VERCEL_AI_GATEWAY_KEY or AI_GATEWAY_API_KEY, else the "ai-gateway" secret (or the one named in `key`).
+Settings (tts.gateway): key, instructions (speaking style), voices (override the Gemini list), pricePer1k.
 """
 
 from __future__ import annotations
@@ -38,11 +38,11 @@ GEMINI = {
 }  # fmt: skip
 
 
-def gateway_key() -> str | None:
+def gateway_key(secret: str = SECRET) -> str | None:
     for name in ENV_KEYS:
         if os.environ.get(name):
             return os.environ[name]
-    return secrets.get(SECRET)
+    return secrets.get(secret)
 
 
 class Gateway(Engine):
@@ -57,10 +57,11 @@ class Gateway(Engine):
     def api_key(self) -> str:
         key, at = self._key
         if not key or time.time() - at > 300:  # op:// and cmd: refs are slow; resolve at most every 5 min
-            key = gateway_key()
+            key = gateway_key(self.cfg.get("key") or SECRET)
             self._key = (key, time.time())
         if not key:
-            raise RuntimeError(f"no AI Gateway key ({' or '.join(ENV_KEYS)}, or `replyline` secret {SECRET!r})")
+            name = self.cfg.get("key") or SECRET
+            raise RuntimeError(f"no AI Gateway key ({' or '.join(ENV_KEYS)}, or `replyline` secret {name!r})")
         return key
 
     def synth(self, sentence: str) -> tuple[np.ndarray, int]:

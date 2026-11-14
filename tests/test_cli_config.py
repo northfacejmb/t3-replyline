@@ -7,10 +7,10 @@ import json
 from pathlib import Path
 
 import pytest
-from setup_fakes import FakeRunner, home_fixture  # noqa: F401
 
 from replyline import cli
 from replyline.setup import configedit, remote
+from tests.setup_fakes import FakeRunner, home_fixture  # noqa: F401
 
 
 def user_cfg(home: Path) -> dict:
@@ -46,24 +46,28 @@ def test_set_then_get(home: Path, capsys: pytest.CaptureFixture[str]) -> None:
     assert capsys.readouterr().out.strip() == "80%"
     assert cli.main(["config", "get", "nope.x"], FakeRunner()) == 1
     assert cli.main(["config", "get"], FakeRunner()) == 0
-    assert json.loads(capsys.readouterr().out)["tts"]["engine"] == "kokoro"
+    assert json.loads(capsys.readouterr().out)["tts"]["default"] == "kokoro:bm_fable"
 
 
 def test_unset(home: Path) -> None:
-    cli.main(["config", "set", "tts.voice", "af_heart"], FakeRunner())
-    cli.main(["config", "unset", "tts.voice"], FakeRunner())
+    cli.main(["config", "set", "tts.default", "kokoro:af_heart"], FakeRunner())
+    cli.main(["config", "unset", "tts.default"], FakeRunner())
     assert user_cfg(home) == {"tts": {}}
 
 
 def test_import_keeps_local_keys(home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     cli.main(["config", "set", "server.publicUrl", "https://mine:5188"], FakeRunner())
-    cli.main(["config", "set", "tts.model", "/mine/k.onnx"], FakeRunner())
-    incoming = {"server": {"publicUrl": "https://theirs"}, "tts": {"voice": "af_heart", "model": "/x"}, "machines": [1]}
+    cli.main(["config", "set", "tts.kokoro.model", "/mine/k.onnx"], FakeRunner())
+    incoming = {
+        "server": {"publicUrl": "https://theirs"},
+        "tts": {"default": "kokoro:af_heart", "kokoro": {"model": "/x", "voices": "/y", "speed": 1.1}},
+        "machines": [1],
+    }
     monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps(incoming)))
     assert cli.main(["config", "import", "-"], FakeRunner()) == 0
     assert user_cfg(home) == {
         "server": {"publicUrl": "https://mine:5188"},
-        "tts": {"model": "/mine/k.onnx", "voice": "af_heart"},
+        "tts": {"kokoro": {"model": "/mine/k.onnx", "speed": 1.1}, "default": "kokoro:af_heart"},
     }
 
 
@@ -79,10 +83,10 @@ def test_push_sends_shareable_config_on_stdin(home: Path) -> None:
 def test_push_defaults_to_recorded_machines_and_set_autopushes(home: Path) -> None:
     cli.main(["config", "set", "machines", '[{"host": "box", "dir": "/srv/rl"}]'], FakeRunner())
     r = FakeRunner()
-    assert cli.main(["config", "set", "tts.speed", "1.3"], r) == 0
+    assert cli.main(["config", "set", "tts.kokoro.speed", "1.3"], r) == 0
     assert r.calls[0][-1] == "/srv/rl/.venv/bin/replyline config import -"
     r = FakeRunner()
-    cli.main(["config", "set", "tts.speed", "1.4", "--no-push"], r)
+    cli.main(["config", "set", "tts.kokoro.speed", "1.4", "--no-push"], r)
     cli.main(["config", "set", "server.publicUrl", "https://x"], r)  # machine-specific: not pushed
     assert r.calls == []
 
@@ -94,13 +98,14 @@ def test_push_without_hosts_fails(home: Path) -> None:
 def test_push_include_keys_literal_goes_on_stdin(home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     from replyline import secrets
 
-    cli.main(["config", "set", "tts.engine", "openai"], FakeRunner())
-    monkeypatch.setattr(secrets, "describe", lambda n: {"set": True, "ref": None})
+    cli.main(["config", "set", "tts.openai.key", "openai"], FakeRunner())
+    monkeypatch.setattr(secrets, "describe", lambda n: {"set": n == "openai", "ref": None})
     monkeypatch.setattr(secrets, "get", lambda n: "sk-secret")
     r = FakeRunner()
     assert cli.main(["config", "push", "box", "--include-keys"], r) == 0
     assert r.calls[1][-1] == '"$HOME"/t3-replyline/.venv/bin/replyline config set-key openai --stdin'
     assert r.inputs[1] == "sk-secret"
+    assert len(r.calls) == 2  # the gateway key ("ai-gateway") is not set: not pushed
     assert all("sk-secret" not in " ".join(c) for c in r.calls)
 
 

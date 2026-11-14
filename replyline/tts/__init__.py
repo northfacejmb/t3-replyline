@@ -52,11 +52,12 @@ class Engine:
 
     @classmethod
     def key_set(cls, cfg: dict) -> bool:
-        if not cls.secret:
+        name = cfg.get("key") or cls.secret  # tts.<engine>.key overrides the secret name
+        if not name:
             return True
         from replyline import secrets
 
-        return secrets.describe(cls.secret)["set"]
+        return secrets.describe(name)["set"]
 
     @classmethod
     def price(cls, cfg: dict) -> float | None:

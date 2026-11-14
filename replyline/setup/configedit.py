@@ -9,7 +9,7 @@ from replyline import config
 from replyline.setup.runner import Runner
 
 # Machine-specific: never copied by `config push`.
-LOCAL_KEYS = ("server.publicUrl", "server.port", "tts.model", "tts.voices", "machines")
+LOCAL_KEYS = ("server.publicUrl", "server.port", "tts.kokoro.model", "tts.kokoro.voices", "tts.piper.dir", "machines")
 _MISSING = object()
 
 

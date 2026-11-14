@@ -7,11 +7,11 @@ import sqlite3
 from pathlib import Path
 
 import pytest
-from setup_fakes import FakeRunner, home_fixture  # noqa: F401
 
 from replyline import cli
 from replyline.setup import harness, service
 from replyline.setup.runner import Result
+from tests.setup_fakes import FakeRunner, home_fixture  # noqa: F401
 
 
 def test_doctor_json_shape(home: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
@@ -48,11 +48,15 @@ def test_doctor_tts_and_key(home: Path, monkeypatch: pytest.MonkeyPatch, capsys:
             pass
 
     monkeypatch.setattr(tts, "engine", lambda cfg: Eng())
-    monkeypatch.setattr(secrets, "describe", lambda n: {"set": True, "store": "keychain", "masked": "sk-…abcd"})
-    cli.main(["config", "set", "tts.engine", "gateway"], FakeRunner())
+    seen: list[str] = []
+    monkeypatch.setattr(
+        secrets, "describe", lambda n: seen.append(n) or {"set": True, "store": "keychain", "masked": "sk-…abcd"}
+    )
+    cli.main(["config", "set", "tts.default", "gateway:Puck"], FakeRunner())
     cli.main(["doctor", "--json"], FakeRunner())
     by = {c["name"]: c for c in json.loads(capsys.readouterr().out)["checks"]}
-    assert by["tts:engine"]["ok"] is True
+    assert by["tts:engine"] == {"name": "tts:engine", "ok": True, "detail": "gateway:Puck"}
+    assert seen == ["ai-gateway"]
     assert by["tts:key"] == {"name": "tts:key", "ok": True, "detail": "keychain sk-…abcd"}
 
 

@@ -41,7 +41,7 @@ def build_parser() -> argparse.ArgumentParser:
     u.add_argument("key")
     p = c.add_parser("push", help="copy config to other machines over SSH")
     p.add_argument("host", nargs="*", help="SSH hosts (default: machines added with setup --host)")
-    p.add_argument("--include-keys", action="store_true", help="also copy the TTS API key (or its reference)")
+    p.add_argument("--include-keys", action="store_true", help="also copy the TTS API keys (or their references)")
     p.add_argument("--remote-dir", default=None, help="repo dir on the hosts (default: recorded, else ~/t3-replyline)")
     p.add_argument("--dry-run", action="store_true")
     i = c.add_parser("import", help="merge config JSON from a file or - (stdin); used by push")
@@ -112,20 +112,22 @@ def push(
         print("replyline: no hosts: pass them, or add machines with `replyline setup --host`", file=sys.stderr)
         return 1
     body = json.dumps(configedit.shareable(data))
-    key: tuple[str, str | None, str | None] | None = None
+    keys: list[tuple[str, str | None, str | None]] = []
     if include_keys:
-        name = doctor.key_name(config.load()["tts"])
-        if name:
-            from replyline import secrets
+        from replyline import secrets
 
-            ref = secrets.describe(name).get("ref")
-            key = (name, ref, None if ref else secrets.get(name))
+        for name in doctor.key_names(config.load()["tts"]):
+            d = secrets.describe(name)
+            if d.get("set"):
+                ref = d.get("ref")
+                keys.append((name, ref, None if ref else secrets.get(name)))
     failed = []
     for host in hosts:
         rdir = remote_dir or known.get(host) or remote.REMOTE_DIR
         r = runner.run(remote.push_config_cmd(host, rdir), input=body)
-        if r.ok and key:
-            r = runner.run(remote.push_key_cmd(host, rdir, key[0], key[1]), input=key[2])
+        for name, ref, value in keys:
+            if r.ok:
+                r = runner.run(remote.push_key_cmd(host, rdir, name, ref), input=value)
         runner.say(f"{host}: {'pushed' if r.ok else 'failed: ' + (r.err.strip() or 'ssh error')}")
         if not r.ok:
             failed.append(host)

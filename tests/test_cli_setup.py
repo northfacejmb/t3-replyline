@@ -6,11 +6,11 @@ import json
 from pathlib import Path
 
 import pytest
-from setup_fakes import FakeRunner, home_fixture, kokoro_files  # noqa: F401
 
 from replyline import cli
 from replyline.setup import service, tailscale, wizard
 from replyline.setup.runner import Result
+from tests.setup_fakes import FakeRunner, home_fixture, kokoro_files  # noqa: F401
 
 BIN = "/r/.venv/bin/replyline"
 
@@ -40,8 +40,9 @@ def test_full_non_interactive_setup(home: Path, capsys: pytest.CaptureFixture[st
     assert cli.main([*full_flags(home), "--voice", "bm_fable", "--speed", "1.2"], r) == 0
     c = cfg(home)
     assert c["server"] == {"port": 5188, "publicUrl": "https://mac.tail1.ts.net:5188"}
-    assert c["tts"]["engine"] == "kokoro" and c["tts"]["voice"] == "bm_fable" and c["tts"]["speed"] == 1.2
-    assert c["tts"]["model"].endswith("kokoro-v1.0.onnx")
+    m, v = kokoro_files(home)
+    assert c["tts"]["default"] == "kokoro:bm_fable" and c["tts"]["favorites"] == ["kokoro:bm_fable"]
+    assert c["tts"]["kokoro"] == {"speed": 1.2, "model": str(m.resolve()), "voices": str(v.resolve())}
     assert ["tailscale", "serve", "--bg", "--https=5188", "http://127.0.0.1:5188"] in r.calls
     assert r.ran("launchctl", "bootstrap")
     assert (home / "Library" / "LaunchAgents" / "is.rebar.replyline.plist").is_file()
@@ -105,27 +106,52 @@ def test_no_tailscale_with_public_url(home: Path) -> None:
 
 @pytest.fixture
 def paid(monkeypatch: pytest.MonkeyPatch) -> dict:
-    from replyline import secrets
+    """Stored keys by name; store["tested"] holds the tts.test calls (never a real API call)."""
+    from replyline import secrets, tts
 
-    store: dict = {}
+    store: dict = {"tested": []}
     monkeypatch.setattr(wizard, "engines", lambda: ["kokoro", "gateway"])
     monkeypatch.setattr(secrets, "set_ref", lambda n, ref: store.update({n: ref}))
     monkeypatch.setattr(secrets, "set_value", lambda n, v: store.update({n: v}) or "keychain")
+    monkeypatch.setattr(tts, "test", lambda c: store["tested"].append(c) or {"ok": True, "error": None})
     return store
 
 
 def test_paid_engine_without_key_names_flag(home: Path, paid: dict, capsys: pytest.CaptureFixture[str]) -> None:
-    flags = ["setup", "--yes", "--engine", "gateway", "--voice", "Puck", "--no-tailscale", "--no-service"]
-    assert cli.main(flags, FakeRunner()) == 2
+    assert cli.main(PAID, FakeRunner()) == 2
     assert "--key-ref" in capsys.readouterr().err
 
 
-def test_paid_engine_key_env_and_missing_test_hook(home: Path, paid: dict) -> None:
+PAID = ["setup", "--yes", "--engine", "gateway", "--voice", "Puck", "--no-tailscale", "--no-service"]
+
+
+def test_paid_engine_key_stored_under_engine_secret(home: Path, paid: dict) -> None:
     r = FakeRunner()
-    flags = ["setup", "--yes", "--engine", "gateway", "--voice", "Puck", "--key-env", "AI_GATEWAY_API_KEY"]
-    assert cli.main([*flags, "--no-tailscale", "--no-service"], r) == 0
-    assert paid == {"gateway": "env:AI_GATEWAY_API_KEY"}
-    assert "tts.test is not available" in r.out or "test call" in r.out
+    assert cli.main([*PAID, "--key-env", "AI_GATEWAY_API_KEY", "--speed", "1.1"], r) == 0
+    assert paid == {
+        "ai-gateway": "env:AI_GATEWAY_API_KEY",
+        "tested": [{"engine": "gateway", "voice": "Puck", "speed": 1.1}],
+    }
+    assert "test call: ok" in r.out
+    t = cfg(home)["tts"]
+    assert t["default"] == "gateway:Puck" and t["favorites"] == ["kokoro:bm_fable", "gateway:Puck"]
+    assert t["gateway"] == {"speed": 1.1}
+
+
+def test_paid_engine_key_name_override(home: Path, paid: dict) -> None:
+    assert cli.main([*PAID, "--key-ref", "op://V/rl/key", "--key-name", "my-gw", "--no-key-test"], FakeRunner()) == 0
+    assert paid == {"my-gw": "op://V/rl/key", "tested": []}
+    assert cfg(home)["tts"]["gateway"]["key"] == "my-gw"
+
+
+def test_paid_engine_failed_test_call_errors(
+    home: Path, paid: dict, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from replyline import tts
+
+    monkeypatch.setattr(tts, "test", lambda c: {"ok": False, "error": "speech API 401"})
+    assert cli.main([*PAID, "--key-env", "AI_GATEWAY_API_KEY"], FakeRunner()) == 2
+    assert "test call failed: speech API 401" in capsys.readouterr().err
 
 
 def test_unknown_engine(home: Path, capsys: pytest.CaptureFixture[str]) -> None:

@@ -11,13 +11,30 @@ from replyline.setup import harness, service, tailscale
 from replyline.setup.runner import Runner
 
 TOOLS = ("ffmpeg", "ffprobe", "tailscale", "uv")
-LOCAL_ENGINES = ("kokoro", "piper", "say", "command")
 
 
-def key_name(tts_cfg: dict) -> str | None:
-    """Secret name of the engine's API key; None for local engines."""
-    engine = tts_cfg.get("engine", "kokoro")
-    return None if engine in LOCAL_ENGINES else str(tts_cfg.get("keyName") or engine)
+def key_name(tts_cfg: dict, engine: str | None = None) -> str | None:
+    """Secret name of an engine's API key (default: the default voice's engine); None when it needs none.
+
+    `tts.<engine>.key` overrides the engine's own secret name (gateway: "ai-gateway").
+    """
+    from replyline import tts
+
+    engine = engine or tts.split(tts.default_voice(tts_cfg))[0]
+    named = tts.settings(tts_cfg, engine).get("key")
+    if named:
+        return str(named)
+    try:
+        return tts.engine_class(engine).secret
+    except (ValueError, ImportError):
+        return None
+
+
+def key_names(tts_cfg: dict) -> list[str]:
+    """Secret names of every engine that uses a key."""
+    from replyline import tts
+
+    return list(dict.fromkeys(n for e in tts.ENGINES if (n := key_name(tts_cfg, e))))
 
 
 def check(name: str, ok: bool | None, detail: str = "") -> dict:
@@ -80,20 +97,18 @@ def tts_check(cfg: dict) -> list[dict]:
     try:
         from replyline import tts
 
+        voice = tts.default_voice(t)
         tts.engine(t).warm()
-        out.append(check("tts:engine", True, f"{t.get('engine')} / {t.get('voice')}"))
+        out.append(check("tts:engine", True, voice))
     except Exception as e:  # noqa: BLE001 (report any load failure)
-        out.append(check("tts:engine", False, f"{t.get('engine')}: {e}"))
+        out.append(check("tts:engine", False, f"{t.get('default')}: {e}"))
     name = key_name(t)
     if name:
-        try:
-            from replyline import secrets
+        from replyline import secrets
 
-            d = secrets.describe(name)
-            detail = f"{d.get('store')} {d.get('masked') or ''}".strip() if d.get("set") else "not set"
-            out.append(check("tts:key", bool(d.get("set")), detail))
-        except (NotImplementedError, AttributeError, ImportError):
-            out.append(check("tts:key", None, "replyline.secrets not implemented yet"))
+        d = secrets.describe(name)
+        detail = f"{d.get('store')} {d.get('masked') or ''}".strip() if d.get("set") else "not set"
+        out.append(check("tts:key", bool(d.get("set")), detail))
     return out
 
 
@@ -124,9 +139,10 @@ def render(report: dict) -> str:
     return "\n".join(lines)
 
 
-def kokoro_files(tts_cfg: dict) -> tuple[Path, Path]:
+def kokoro_files(kokoro_cfg: dict) -> tuple[Path, Path]:
+    """Model and voices files for Kokoro settings (tts.kokoro)."""
     d = paths.data_dir()
     return (
-        Path(tts_cfg.get("model") or d / "kokoro-v1.0.onnx").expanduser(),
-        Path(tts_cfg.get("voices") or d / "voices-v1.0.bin").expanduser(),
+        Path(kokoro_cfg.get("model") or d / "kokoro-v1.0.onnx").expanduser(),
+        Path(kokoro_cfg.get("voices") or d / "voices-v1.0.bin").expanduser(),
     )

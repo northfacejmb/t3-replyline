@@ -12,7 +12,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from replyline import config, paths
+from replyline import config, paths, tts
 from replyline.setup import configedit, doctor, harness, remote, service, tailscale
 from replyline.setup.runner import Runner
 
@@ -34,15 +34,15 @@ def add_setup_args(p: argparse.ArgumentParser) -> None:
     p.add_argument("-y", "--yes", action="store_true", help="no questions: flags, then defaults")
     p.add_argument("--dry-run", action="store_true", help="print planned changes, change nothing")
     p.add_argument("--skip-deps", action="store_true", help="continue when ffmpeg/ffprobe are missing")
-    p.add_argument("--engine", help="TTS engine (default: kokoro)")
-    p.add_argument("--voice", help="voice name (default: config, else bm_fable)")
-    p.add_argument("--speed", type=float, help="speech speed (default: config, else 1.2)")
+    p.add_argument("--engine", help="TTS engine of the default voice (default: config, else kokoro)")
+    p.add_argument("--voice", help="voice name within the engine (default: config, else bm_fable)")
+    p.add_argument("--speed", type=float, help="speech speed, tts.<engine>.speed (default: config, else 1.0)")
     p.add_argument("--kokoro-model", help="existing kokoro-v1.0.onnx to use instead of downloading")
     p.add_argument("--kokoro-voices", help="existing voices-v1.0.bin to use instead of downloading")
     p.add_argument("--download-models", action=b, default=None, help="download missing Kokoro model files")
     p.add_argument("--key-ref", help="API key reference for paid engines: env:NAME | op://... | cmd:...")
     p.add_argument("--key-env", help="API key from this environment variable (same as --key-ref env:NAME)")
-    p.add_argument("--key-name", help="secret name for the key (default: the engine name)")
+    p.add_argument("--key-name", help="secret name for the key (default: the engine's, e.g. ai-gateway)")
     p.add_argument("--key-test", action=b, default=True, help="make one TTS call after storing the key")
     p.add_argument("--port", type=int, help="local server port (default: config, else 5188)")
     p.add_argument("--tailscale", action=b, default=None, help="serve the port over Tailscale https")
@@ -89,45 +89,32 @@ def _q() -> Any:
 
 
 def engines() -> list[str]:
-    try:
-        from replyline.tts import ENGINES
-
-        return list(ENGINES)
-    except ImportError:
-        return ["kokoro"]
+    return list(tts.ENGINES)
 
 
-def test_tts(tts_cfg: dict, runner: Runner) -> None:
-    try:
-        from replyline.tts import test
-    except (ImportError, AttributeError):
-        runner.say("skipped the test call: replyline.tts.test is not available yet")
-        return
-    try:
-        test(tts_cfg)
-        runner.say("test call: ok")
-    except Exception as e:
-        raise SetupError(f"test call failed: {e}") from e
+def test_tts(engine: str, voice: str, settings: dict, runner: Runner) -> None:
+    """One short synthesis with the new settings (paid engines spend a fraction of a cent)."""
+    r = tts.test({"engine": engine, "voice": voice, **settings})
+    if not r["ok"]:
+        raise SetupError(f"test call failed: {r['error']}")
+    runner.say("test call: ok")
 
 
 def store_key(name: str, ref: str | None, value: str | None, runner: Runner) -> None:
     if runner.dry_run:
         runner.say(f"would store key {name!r} ({'reference ' + ref if ref else 'masked value'})")
         return
-    try:
-        from replyline import secrets
+    from replyline import secrets
 
-        if ref:
-            secrets.set_ref(name, ref)
-            runner.say(f"key {name!r}: reference {ref}")
-        else:
-            runner.say(f"key {name!r}: stored in {secrets.set_value(name, value or '')}")
-    except NotImplementedError as e:
-        raise SetupError("replyline.secrets is not implemented yet; cannot store the key") from e
+    if ref:
+        secrets.set_ref(name, ref)
+        runner.say(f"key {name!r}: reference {ref}")
+    else:
+        runner.say(f"key {name!r}: stored in {secrets.set_value(name, value or '')}")
 
 
-def plan_kokoro(args: argparse.Namespace, ask: Asker, tts_cfg: dict) -> tuple[dict, list[Path]]:
-    """Config changes for Kokoro model paths, and the files to download (if any)."""
+def plan_kokoro(args: argparse.Namespace, ask: Asker, kokoro_cfg: dict) -> tuple[dict, list[Path]]:
+    """Config changes for Kokoro model paths (tts.kokoro), and the files to download (if any)."""
     changes: dict[str, Any] = {}
     for flag, key in (("kokoro_model", "model"), ("kokoro_voices", "voices")):
         v = getattr(args, flag)
@@ -135,9 +122,9 @@ def plan_kokoro(args: argparse.Namespace, ask: Asker, tts_cfg: dict) -> tuple[di
             p = Path(v).expanduser().resolve()
             if not p.is_file():
                 raise SetupError(f"--{flag.replace('_', '-')}: {p} not found")
-            changes[f"tts.{key}"] = str(p)
-            tts_cfg[key] = str(p)
-    missing = [f for f in doctor.kokoro_files(tts_cfg) if not f.is_file()]
+            changes[f"tts.kokoro.{key}"] = str(p)
+            kokoro_cfg[key] = str(p)
+    missing = [f for f in doctor.kokoro_files(kokoro_cfg) if not f.is_file()]
     if not missing:
         return changes, []
     names = ", ".join(f.name for f in missing)
@@ -171,38 +158,47 @@ def run_setup(args: argparse.Namespace, argv: list[str], runner: Runner) -> int:
     # 2. TTS engine, voice, model files, key
     names = engines()
     cur = cfg["tts"]
+    cur_engine, cur_voice = tts.split(tts.default_voice(cur))
     engine = ask(
         args.engine,
         "--engine",
-        cur.get("engine") or "kokoro",
-        lambda: _q().select("TTS engine", choices=names, default=cur.get("engine") or names[0]).ask(),
+        cur_engine or "kokoro",
+        lambda: _q().select("TTS engine", choices=names, default=cur_engine if cur_engine in names else names[0]).ask(),
     )
     if engine not in names:
         raise SetupError(f"--engine: unknown engine {engine!r} (have: {', '.join(names)})")
-    same = engine == cur.get("engine")
+    same = engine == cur_engine
     voice = ask(
         args.voice,
         "--voice",
-        cur.get("voice") if same else None,
-        lambda: _q().text("Voice", default=str(cur.get("voice") or "") if same else "").ask(),
+        cur_voice if same else None,
+        lambda: _q().text("Voice", default=cur_voice if same else "").ask(),
     )
+    settings = dict(tts.settings(cur, engine))  # tts.<engine>
     speed = ask(
         args.speed,
         "--speed",
-        cur.get("speed") or 1.0,
-        lambda: float(_q().text("Speed", default=str(cur.get("speed") or 1.0)).ask() or 1.0),
+        settings.get("speed") or 1.0,
+        lambda: float(_q().text("Speed", default=str(settings.get("speed") or 1.0)).ask() or 1.0),
     )
-    changes: dict[str, Any] = {"tts.engine": engine, "tts.voice": voice, "tts.speed": float(speed)}
-    tts_cfg = {**cur, "engine": engine, "voice": voice, "speed": float(speed)}
+    settings["speed"] = float(speed)
+    voice_id = f"{engine}:{voice}"
+    favorites = list(cur.get("favorites") or [])
+    changes: dict[str, Any] = {
+        "tts.default": voice_id,
+        "tts.favorites": favorites if voice_id in favorites else [*favorites, voice_id],
+        f"tts.{engine}.speed": float(speed),
+    }
     downloads: list[Path] = []
     if engine == "kokoro":
-        more, downloads = plan_kokoro(args, ask, tts_cfg)
+        more, downloads = plan_kokoro(args, ask, settings)
         changes.update(more)
 
     key_ref, key_value = None, None
-    kname = args.key_name or doctor.key_name(tts_cfg)
     if args.key_name:
-        changes["tts.keyName"] = args.key_name
+        settings["key"] = args.key_name
+        changes[f"tts.{engine}.key"] = args.key_name
+    kname = doctor.key_name({engine: settings}, engine)
     if kname:
         key_ref = args.key_ref or (f"env:{args.key_env}" if args.key_env else None)
         if not key_ref:
@@ -266,7 +262,7 @@ def run_setup(args: argparse.Namespace, argv: list[str], runner: Runner) -> int:
     if kname:
         store_key(kname, key_ref, key_value, runner)
         if args.key_test and not runner.dry_run:
-            test_tts(tts_cfg, runner)
+            test_tts(engine, voice, settings, runner)
     if use_ts:
         r = runner.run(tailscale.serve_cmd(port))
         if not r.ok:
@@ -353,14 +349,11 @@ def run_uninstall(args: argparse.Namespace, runner: Runner) -> int:
     for h in ("claude", "codex"):
         say(f"hooks {h}: {'removed (backup kept)' if harness.uninstall(h, runner) else 'none found'}")
     if args.purge:
-        kname = doctor.key_name(cfg["tts"])
-        if kname and not runner.dry_run:
-            try:
-                from replyline import secrets
+        if not runner.dry_run:
+            from replyline import secrets
 
+            for kname in doctor.key_names(cfg["tts"]):
                 secrets.delete(kname)
-            except (NotImplementedError, ImportError, AttributeError):
-                say("could not delete the stored key: replyline.secrets is not implemented yet")
         for d in (paths.config_dir(), paths.cache_dir()):
             if runner.exists(d):
                 runner.remove(d)
