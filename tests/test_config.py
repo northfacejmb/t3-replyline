@@ -13,10 +13,11 @@ def test_defaults_when_no_file(env: SimpleNamespace) -> None:
 
 
 def test_user_values_merge_one_level_deep(write_config: Callable[..., Path]) -> None:
-    write_config(cache={"yawnMin": 5}, tts={"engine": "piper"})
+    write_config(cache={"yawnMin": 5}, tts={"default": "piper:amy", "kokoro": {"model": "/m.onnx"}})
     cfg = config.load()
     assert cfg["cache"] == {"showAfterMin": 15, "yawnMin": 5}
-    assert cfg["tts"]["engine"] == "piper" and cfg["tts"]["voice"] == "bm_fable"
+    assert cfg["tts"]["default"] == "piper:amy" and cfg["tts"]["favorites"] == ["kokoro:bm_fable"]
+    assert cfg["tts"]["kokoro"] == {"speed": 1.2, "model": "/m.onnx"}
 
 
 def test_corrupt_file_falls_back_to_defaults(env: SimpleNamespace) -> None:
@@ -31,10 +32,14 @@ def test_load_returns_a_copy(env: SimpleNamespace) -> None:
 
 
 def test_page_config_hides_server_and_tts(write_config: Callable[..., Path]) -> None:
-    write_config(tts={"engine": "x", "apiKeyRef": "env:K"}, server={"port": 1})
+    write_config(
+        tts={"default": "gateway:alloy", "favorites": ["gateway:alloy"], "gateway": {"apiKeyRef": "env:K"}},
+        server={"port": 1},
+    )
     page = config.page_config()
-    assert set(page) == {"context", "cache", "audio"}
-    assert "apiKeyRef" not in json.dumps(page)
+    assert set(page) == {"context", "cache", "audio", "voices"}
+    assert page["voices"] == {"default": "gateway:alloy", "favorites": ["gateway:alloy"]}
+    assert "apiKeyRef" not in json.dumps(page) and "port" not in json.dumps(page)
 
 
 def test_paths_follow_env(env: SimpleNamespace) -> None:

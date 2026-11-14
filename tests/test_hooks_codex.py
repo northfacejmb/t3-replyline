@@ -7,11 +7,11 @@ import json
 
 import pytest
 
-pytest.register_assert_rewrite("hooks_support")
+pytest.register_assert_rewrite("tests.hooks_support")
 
-from hooks_support import THREAD, add_message, add_native, write_config
+from tests.hooks_support import THREAD, add_message, add_native, write_config
 
-pytest_plugins = ["hooks_support"]
+pytest_plugins = ["tests.hooks_support"]
 
 from replyline import hooks
 from replyline.hooks import codex
@@ -53,8 +53,8 @@ def run_hook(monkeypatch, capsys, mode: str, event: dict) -> str:
     return capsys.readouterr().out
 
 
-def test_prompt_output_matches_codex_schema(env, server, tmp_path, monkeypatch, capsys):
-    add_message(env, "m1", PROMPT)
+def test_prompt_output_matches_codex_schema(hook_db, server, tmp_path, monkeypatch, capsys):
+    add_message(hook_db, "m1", PROMPT)
     write_config(tmp_path, server.port)
     out = json.loads(run_hook(monkeypatch, capsys, "prompt", user_prompt_submit()))
     assert set(out) == {"hookSpecificOutput"}
@@ -63,50 +63,50 @@ def test_prompt_output_matches_codex_schema(env, server, tmp_path, monkeypatch, 
     assert "mcp__t3-code__html_render" in out["hookSpecificOutput"]["additionalContext"]
 
 
-def test_thread_from_env_when_present(env, monkeypatch):
+def test_thread_from_env_when_present(hook_db, monkeypatch):
     monkeypatch.setenv("T3CODE_THREAD_ID", "t-env")
     assert codex.thread_id(user_prompt_submit()) == "t-env"
 
 
-def test_thread_from_session_id_when_env_missing(env, monkeypatch):
+def test_thread_from_session_id_when_env_missing(hook_db, monkeypatch):
     monkeypatch.delenv("T3CODE_THREAD_ID")
-    add_native(env, SESSION, THREAD)
+    add_native(hook_db, SESSION, THREAD)
     assert codex.thread_id(user_prompt_submit()) == THREAD
 
 
-def test_session_id_lookup_is_exact(env, monkeypatch):
+def test_session_id_lookup_is_exact(hook_db, monkeypatch):
     monkeypatch.delenv("T3CODE_THREAD_ID")
-    add_native(env, SESSION + "-other", "mcp:other")
+    add_native(hook_db, SESSION + "-other", "mcp:other")
     assert codex.thread_id(user_prompt_submit()) == ""
     assert codex.thread_id({"hook_event_name": "Stop"}) == ""
 
 
-def test_full_flow_without_env_via_session_id(env, server, tmp_path, monkeypatch, capsys):
+def test_full_flow_without_env_via_session_id(hook_db, server, tmp_path, monkeypatch, capsys):
     monkeypatch.delenv("T3CODE_THREAD_ID")
-    add_native(env, SESSION, THREAD)
-    add_message(env, "m1", PROMPT)
+    add_native(hook_db, SESSION, THREAD)
+    add_message(hook_db, "m1", PROMPT)
     write_config(tmp_path, server.port)
     assert run_hook(monkeypatch, capsys, "prompt", user_prompt_submit())
     assert "turn=m1" in server.requests[0][0]
 
 
-def test_stop_event_prepares_and_prints_nothing(env, server, tmp_path, monkeypatch, capsys):
-    add_message(env, "m1", PROMPT)
+def test_stop_event_prepares_and_prints_nothing(hook_db, server, tmp_path, monkeypatch, capsys):
+    add_message(hook_db, "m1", PROMPT)
     write_config(tmp_path, server.port)
     assert run_hook(monkeypatch, capsys, "stop", stop()) == ""
     assert len(server.requests) == 1
 
 
-def test_codex_session_not_in_t3_is_silent(env, server, tmp_path, monkeypatch, capsys):
+def test_codex_session_not_in_t3_is_silent(hook_db, server, tmp_path, monkeypatch, capsys):
     monkeypatch.delenv("T3CODE_THREAD_ID")  # a Codex CLI run outside T3
-    add_message(env, "m1", PROMPT)
+    add_message(hook_db, "m1", PROMPT)
     write_config(tmp_path, server.port)
     assert run_hook(monkeypatch, capsys, "prompt", user_prompt_submit()) == ""
     assert not server.requests
 
 
 @pytest.mark.parametrize("bad", ["", "{"])
-def test_bad_stdin_is_silent(env, monkeypatch, capsys, bad):
+def test_bad_stdin_is_silent(hook_db, monkeypatch, capsys, bad):
     monkeypatch.setattr("sys.stdin", io.StringIO(bad))
     hooks.run("codex", "prompt")
     assert capsys.readouterr().out == ""

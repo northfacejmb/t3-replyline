@@ -6,11 +6,11 @@ import json
 from pathlib import Path
 
 import pytest
-from setup_fakes import FakeRunner, home_fixture  # noqa: F401
 
 from replyline import cli
 from replyline.setup import remote
 from replyline.setup.runner import Result
+from tests.setup_fakes import FakeRunner, home_fixture  # noqa: F401
 
 ENVS = [
     {"label": "box", "urls": ["http://box.tail1.ts.net:3773"], "status": "reachable"},

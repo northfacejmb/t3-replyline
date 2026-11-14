@@ -5,9 +5,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from setup_fakes import FakeRunner, home_fixture  # noqa: F401
-
 from replyline.setup import harness
+from tests.setup_fakes import FakeRunner, home_fixture  # noqa: F401
 
 BIN = Path("/opt/rl/.venv/bin/replyline")
 OTHER = {"hooks": [{"type": "command", "command": "/x/other-hook stop", "timeout": 5}]}

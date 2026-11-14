@@ -19,7 +19,7 @@ from urllib.parse import quote, urlencode
 import numpy as np
 import pytest
 
-from replyline import audio, server, tts
+from replyline import audio, secrets, server, tts
 
 PAID_KEY_VARS = ("VERCEL_AI_GATEWAY_KEY", "AI_GATEWAY_API_KEY", "OPENAI_API_KEY")
 
@@ -45,9 +45,9 @@ def env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[SimpleNames
     for var in PAID_KEY_VARS:
         monkeypatch.setenv(var, "")
     ns.cache_dir.mkdir(parents=True)
+    monkeypatch.setattr(secrets, "_keyring", lambda: None)  # never the real OS keychain
     monkeypatch.setattr(server, "CODES", None)
-    monkeypatch.setattr(tts, "_engine", None)
-    monkeypatch.setattr(tts, "_engine_key", "")
+    monkeypatch.setattr(tts, "_engines", {})
     audio.CHUNKS.clear()
     audio.JOBS.clear()
     yield ns
@@ -61,7 +61,7 @@ def env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[SimpleNames
 
 @pytest.fixture
 def write_config(env: SimpleNamespace) -> Callable[..., Path]:
-    """write_config(tts={"engine": "fake"}, cache={"yawnMin": 5}) -> config.json path."""
+    """write_config(tts={"default": "fake:v"}, cache={"yawnMin": 5}) -> config.json path."""
 
     def write(**sections: object) -> Path:
         f = env.config_dir / "config.json"
@@ -283,8 +283,8 @@ class FakeEngine(tts.Engine):
 def fake_engine(monkeypatch: pytest.MonkeyPatch, write_config: Callable[..., Path]) -> type[FakeEngine]:
     """Register FakeEngine in tts.ENGINES and select it in config."""
     FakeEngine.calls = []
-    monkeypatch.setitem(tts.ENGINES, "fake", FakeEngine)
-    write_config(tts={"engine": "fake", "voice": "v", "speed": 1.0})
+    monkeypatch.setitem(tts.ENGINES, "fake", "tests.conftest:FakeEngine")
+    write_config(tts={"default": "fake:v", "favorites": ["fake:v"], "fake": {"voices": ["v"]}})
     return FakeEngine
 
 

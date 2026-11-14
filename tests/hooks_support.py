@@ -90,8 +90,8 @@ def free_port() -> int:
 
 
 @pytest.fixture
-def env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    """Isolated config/cache/DB; returns the DB path. T3CODE_THREAD_ID is set to THREAD."""
+def hook_db(env: object, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Hook-shaped T3 DB on top of conftest's isolation; returns the DB path. T3CODE_THREAD_ID is set to THREAD."""
     db = tmp_path / "statev2.sqlite"
     make_db(db)
     monkeypatch.setenv("REPLYLINE_CONFIG_DIR", str(tmp_path / "config"))

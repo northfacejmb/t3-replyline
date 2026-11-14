@@ -6,10 +6,10 @@ import plistlib
 from pathlib import Path
 
 import pytest
-from setup_fakes import FakeRunner, home_fixture  # noqa: F401
 
 from replyline.setup import service
 from replyline.setup.runner import Result
+from tests.setup_fakes import FakeRunner, home_fixture  # noqa: F401
 
 BIN = Path("/r/.venv/bin/replyline")
 LOG = Path("/c/replyline.log")
