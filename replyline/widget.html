@@ -51,11 +51,33 @@ body:not(.on):not(.full) .x{display:none}
 #hf{display:none}.full #hf{display:block;padding:8px 56px 10px 22px;border-bottom:1px solid var(--soft);color:var(--dim)}
 #hf summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:10px}#hf summary::-webkit-details-marker{display:none}
 #hf pre{white-space:pre-wrap;font:12px/1.5 ui-monospace,Menlo,monospace;max-height:30vh;overflow:auto;margin:8px 0 0;color:var(--dim)}
+/* voice chips: small widget (pick before play) and full screen */
+#vp{display:none;gap:6px;margin-left:8px;overflow-x:auto;scrollbar-width:none}.pick #vp{display:flex}.pick #ws{display:none}
+#vp .pill{height:26px!important;padding:0 9px;font-size:12px}
+.pill.sel{background:CanvasText;color:Canvas;border-color:CanvasText}
+#vs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}#vs:empty{display:none}
+/* voice picker (full screen only) */
+#vk{display:none}
+.full.vk #vk{display:flex;flex-direction:column;position:fixed;inset:0;z-index:5;background:Canvas}
+#vk .vh{display:flex;align-items:center;gap:6px;padding:10px 56px 8px 8px;font-size:17px;font-weight:600;border-bottom:1px solid var(--soft)}
+#vl{flex:1;overflow-y:auto;padding:4px 0 calc(24px + env(safe-area-inset-bottom));-webkit-overflow-scrolling:touch}
+#vl h4{margin:14px 16px 4px;font-size:12px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--dim)}
+#vl summary{display:flex;align-items:center;gap:8px;padding:14px 16px 8px;cursor:pointer;list-style:none;font-weight:600;font-size:15px}
+#vl summary::-webkit-details-marker{display:none}#vl summary .mu{font-weight:400;font-size:12.5px;color:var(--dim)}
+#vl summary:after{content:'▾';margin-left:auto;color:var(--dim)}#vl details:not([open]) summary:after{content:'▸'}
+.vr{display:flex;align-items:center;gap:4px;min-height:52px;padding:0 10px 0 6px}
+.vr .vn{flex:1;min-width:0;display:flex;flex-direction:column;cursor:pointer;font-size:16px}
+.vr .vn small{font-size:12px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.vr button{width:44px;height:44px}.vr button svg{width:20px;height:20px}
+.vr .vf{color:var(--faint)}.vr .vf.on{color:#e8a33d}
+.vr .pill{height:28px!important;font-size:12px;color:var(--faint);border-color:var(--soft)}
+.vr .pill.sel{color:Canvas;border-color:CanvasText}
+.vr.off{opacity:.45}.vr.off button{pointer-events:none}.vr.err .vn small{color:#f85149}
 #zm{position:fixed;top:12px;left:50%;transform:translateX(-50%);padding:4px 10px;border-radius:999px;background:var(--soft);
   color:var(--dim);font-size:12px;opacity:0;transition:opacity .3s;pointer-events:none}
 </style>
 <div id=hd></div>
-<div id=hf><details><summary><button id=fr2 class=pill></button><span>Preview<svg viewBox="0 0 24 24" fill=none stroke=currentColor stroke-width=2 stroke-linecap=round stroke-linejoin=round><path d="m6 9 6 6 6-6"/></svg></span></summary><pre id=hp></pre></details></div>
+<div id=hf><div id=vs></div><details><summary><button id=fr2 class=pill></button><span>Preview<svg viewBox="0 0 24 24" fill=none stroke=currentColor stroke-width=2 stroke-linecap=round stroke-linejoin=round><path d="m6 9 6 6 6-6"/></svg></span></summary><pre id=hp></pre></details></div>
 <div id=tx></div>
 <div id=ctl>
 <div class="bar x"><div id=f></div></div>
@@ -67,8 +89,10 @@ body:not(.on):not(.full) .x{display:none}
 <button id=sp class=x aria-label=Speed>1×</button>
 <button id=cx class=x aria-label="Close player"><svg viewBox="0 0 24 24" fill=none stroke=currentColor stroke-width=2 stroke-linecap=round><path d="M18 6 6 18M6 6l12 12"/></svg></button>
 <span id=ws></span>
+<span id=vp></span>
 </div>
 </div>
+<div id=vk><div class=vh><button id=vkx aria-label="Close voices"><svg viewBox="0 0 24 24" fill=none stroke=currentColor stroke-width=2 stroke-linecap=round><path d="M18 6 6 18M6 6l12 12"/></svg></button>Voices</div><div id=vl></div></div>
 <div id=zm></div>
 <audio id=a preload=none playsinline></audio>
 <script>
@@ -81,9 +105,27 @@ const st=(k,v)=>{try{return v===undefined?localStorage[k]:(v===null?localStorage
 let rate=+st('sayRate')||1,resume=+st(KEY)||0,saved=0;
 const fmt=s=>isFinite(s)?Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0'):'';
 const icon=k=>pp.innerHTML=I[k];icon('play');sp.textContent=rate+'×';
-function load(){document.body.classList.add('on');if(a.src)return;a.src=(HLS?'hls.m3u8?':'say?')+QS;a.playbackRate=rate;icon('load')}
+/* voices are "<engine>:<voice>" ids; favorites/default come from the config (CFG.voices) */
+const VC=CFG.voices||{favorites:[],default:''},VKEY='sayVoice:'+QS;
+let VOICE=st(VKEY)||VC.default||'';
+const EQ=()=>QS+(VOICE?'&v='+encodeURIComponent(VOICE):'');
+const vname=id=>{const e=id.split(':')[0],v=id.slice(e.length+1);return e==='kokoro'?v.slice(3).replace(/^./,m=>m.toUpperCase()):v};
+function load(){document.body.classList.add('on');if(a.src)return;a.src=(HLS?'hls.m3u8?':'say?')+EQ();a.playbackRate=rate;icon('load')}
 a.onloadedmetadata=()=>{if(resume>1){a.currentTime=resume;resume=0}};
-pp.onclick=()=>{load();a.paused?a.play().catch(e=>t.textContent=e.message):a.pause()};
+const playNow=()=>{load();a.play().catch(e=>t.textContent=e.message)};
+function setVoice(id){  // switch voice, keep the position
+  document.body.classList.remove('pick');
+  if(id!==VOICE){if(a.src){resume=a.currentTime||resume;a.pause();a.removeAttribute('src');a.load()}
+    VOICE=id;st(VKEY,id);gen++;sents=[];tx.innerHTML='';nowS=nowW=null;polling=false;layout()}
+  chips();playNow()}
+function chips(){  // favorites as chips: inline (pick) row and full screen row
+  for(const box of [vp,vs]){box.innerHTML='';
+    for(const id of VC.favorites){const b=document.createElement('button');b.className='pill'+(id===VOICE?' sel':'');
+      b.textContent=vname(id);b.onclick=e=>{e.preventDefault();setVoice(id)};box.appendChild(b)}}
+  const m=document.createElement('button');m.className='pill';m.innerHTML=MIC+'Voices';m.onclick=openVoices;vs.appendChild(m)}
+pp.onclick=()=>{const B=document.body;
+  if(!a.src&&VC.favorites.length>1&&!B.classList.contains('full')){resume=+st(KEY)||resume;chips();B.classList.toggle('pick');return}
+  load();a.paused?a.play().catch(e=>t.textContent=e.message):a.pause()};
 const end=()=>isFinite(a.duration)?a.duration:(a.seekable.length?a.seekable.end(0):a.currentTime);
 const seek=s=>{load();a.currentTime=Math.max(0,Math.min(end()||s,s))};
 const jump=d=>seek(a.currentTime+d);
@@ -100,13 +142,13 @@ if('mediaSession' in navigator){navigator.mediaSession.metadata=new MediaMetadat
 navigator.mediaSession.setActionHandler('seekbackward',()=>jump(-15));navigator.mediaSession.setActionHandler('seekforward',()=>jump(15));}
 
 /* ---- full screen transcript (only when the frame is tall) ---- */
-let sents=[],words=[],nowS=null,nowW=null,polling=false,userScroll=0;
+let sents=[],words=[],nowS=null,nowW=null,polling=false,userScroll=0,gen=0;
 const fs0=+st('sayFont')||19;document.documentElement.style.setProperty('--fs',fs0+'px');
-function layout(){const full=innerHeight>200;document.body.classList.toggle('full',full);if(full&&!polling){polling=true;poll()}}
+function layout(){const full=innerHeight>200;document.body.classList.toggle('full',full);if(full&&!polling){polling=true;poll(gen)}}
 addEventListener('resize',layout);layout();
-async function poll(){
-  try{const r=await fetch('timing.json?'+QS);const j=await r.json();render(j.chunks);if(j.complete)return}catch(e){}
-  setTimeout(poll,2000)}
+async function poll(g){  // g: voice generation; a voice switch starts a new poll
+  try{const r=await fetch('timing.json?'+EQ());const j=await r.json();if(g!==gen)return;render(j.chunks);if(j.complete)return}catch(e){}
+  if(g===gen)setTimeout(()=>poll(g),2000)}
 function render(chunks){
   chunks.forEach((c,i)=>{
     let s=sents[i];
@@ -186,10 +228,58 @@ async function fresh(b){
   try{const j=await(await fetch('handoff?'+QS,{method:'POST',headers:{'X-Replyline':'1'}})).json();b.innerHTML=j.ok?OK+(j.same?'Cleared, hand-off sent':'New thread started'):'Failed: '+esc((j.error||'').slice(0,60))}
   catch(e){b.textContent='Failed'}}
 fr2.onclick=e=>{e.preventDefault();fresh(fr2)};
-cx.onclick=()=>{a.pause();document.body.classList.remove('on')};  // stop and go back to the stats row
+cx.onclick=()=>{a.pause();if(a.currentTime>1)st(KEY,a.currentTime);resume=+st(KEY)||0;
+  a.removeAttribute('src');a.load();document.body.classList.remove('on','pick')};  // stop; the next play asks for the voice again
 let hfLoaded=false;
 function loadHandoff(){if(hfLoaded)return;hfLoaded=true;fetch('handoff.json?'+QS).then(r=>r.json()).then(j=>{hp.textContent=j.text||'';if(j.same===false){FR=NEW+'Hand off to new thread';fr2.innerHTML=FR}}).catch(()=>hfLoaded=false)}
 addEventListener('resize',()=>{if(innerHeight>200)loadHandoff()});if(innerHeight>200)loadHandoff();
+
+/* ---- voice picker: browse, hear a sample, star favorites, set the default ---- */
+const MIC='<svg viewBox="0 0 24 24" fill=none stroke=currentColor stroke-width=2 stroke-linecap=round><path d="M2 10v3M6 6v11M10 3v18M14 8v7M18 5v13M22 10v3"/></svg>',
+  STAR='<svg viewBox="0 0 24 24" fill=none stroke=currentColor stroke-width=2 stroke-linejoin=round><path d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5L2.5 9.4l6.6-.9z"/></svg>',
+  STOP='<svg viewBox="0 0 24 24" fill=currentColor><rect x=6.5 y=6.5 width=11 height=11 rx=1.5 /></svg>';
+let VL=null,sid=null;const sa=new Audio();sa.preload='none';
+const usd=p=>'$'+(+p.toFixed(4))+' per 1,000 chars';
+async function openVoices(e){e&&e.preventDefault();document.body.classList.add('vk');
+  if(!VL)try{VL=await(await fetch('voices.json?'+QS)).json()}catch(x){vl.textContent='Could not load voices';return}
+  drawVoices()}
+vkx.onclick=()=>{sa.pause();document.body.classList.remove('vk')};
+function row(v,en){const r=document.createElement('div'),fav=VL.favorites.includes(v.id),def=VL.default===v.id;
+  r.className='vr'+(en.needsKey&&!en.keySet?' off':'');r.dataset.id=v.id;
+  r.innerHTML='<button class=vpl aria-label=Sample>'+(sid===v.id&&!sa.paused?STOP:I.play)+'</button><span class=vn></span>'+
+    '<button class="vf'+(fav?' on':'')+'" aria-label=Favorite>'+STAR+'</button><button class="pill'+(def?' sel':'')+'">Default</button>';
+  const n=r.querySelector('.vn');n.textContent=v.label||vname(v.id);
+  if(v.note){const s=document.createElement('small');s.textContent=v.note;n.appendChild(s)}
+  if(fav)r.querySelector('.vf svg').setAttribute('fill','currentColor');
+  r.querySelector('.vpl').onclick=n.onclick=()=>sample(v.id,r);
+  r.querySelector('.vf').onclick=()=>save(v.id,'&star='+(fav?0:1));
+  r.querySelector('.pill').onclick=()=>def||save(v.id,'&default=1');
+  return r}
+function drawVoices(){const top=vl.scrollTop;vl.innerHTML='';const all={};
+  for(const en of VL.engines)for(const v of en.voices)all[v.id]=[v,en];
+  const fh=document.createElement('h4');fh.textContent='Favorites';vl.appendChild(fh);
+  for(const id of VL.favorites)if(all[id])vl.appendChild(row(...all[id]));
+  for(const en of VL.engines){const d=document.createElement('details'),sm=document.createElement('summary');
+    sm.textContent=en.label;const mu=document.createElement('span');mu.className='mu';
+    mu.textContent=[en.needsKey&&!en.keySet?'No key':'',en.price!=null?usd(en.price):''].filter(Boolean).join(' · ');
+    sm.appendChild(mu);d.appendChild(sm);d.open=VL.engines.length===1||(VL.default||'').startsWith(en.name+':');
+    for(const v of en.voices)d.appendChild(row(v,en));vl.appendChild(d)}
+  vl.scrollTop=top}
+function sample(id,r){
+  if(sid===id&&!sa.paused){sa.pause();return}
+  a.pause();sid=id;sa.src='sample?'+QS+'&v='+encodeURIComponent(id);
+  vl.querySelectorAll('.vpl').forEach(b=>b.innerHTML=I.play);vl.querySelectorAll('.err').forEach(x=>x.classList.remove('err'));
+  const btns=()=>vl.querySelectorAll('.vr[data-id="'+CSS.escape(id)+'"] .vpl');
+  btns().forEach(b=>b.innerHTML=I.load);
+  sa.onplaying=()=>btns().forEach(b=>b.innerHTML=STOP);
+  sa.onpause=sa.onended=()=>btns().forEach(b=>b.innerHTML=I.play);
+  sa.onerror=()=>{btns().forEach(b=>{b.innerHTML=I.play;b.closest('.vr').classList.add('err')})};
+  sa.play().catch(()=>{})}
+async function save(id,q){
+  try{const r=await fetch('voice-settings?'+QS+'&v='+encodeURIComponent(id)+q,{method:'POST',headers:{'X-Replyline':'1'}});
+    if(!r.ok)return;const j=await r.json();VL.favorites=j.favorites;VL.default=j.default;
+    VC.favorites=j.favorites;VC.default=j.default;drawVoices();chips()}catch(e){}}
+chips();
 
 /* pinch to resize transcript text */
 let pinch=null;

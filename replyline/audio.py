@@ -73,17 +73,20 @@ def probe_duration(path: Path) -> float | None:
     return float(real) if real else None
 
 
-def job_dir(thread: str, turn: str) -> Path:
-    return paths.cache_dir() / hashlib.sha1(f"{thread}|{turn}".encode()).hexdigest()[:20]
+SAMPLES = "samples"  # cache_dir()/samples: one voice sample per voice, kept by the purge
+
+
+def job_dir(thread: str, turn: str, engine_key: str) -> Path:
+    return paths.cache_dir() / hashlib.sha1(f"{thread}|{turn}|{engine_key}".encode()).hexdigest()[:20]
 
 
 class Job:
     """Turns one reply into HLS segments, sentence by sentence, as its text arrives."""
 
-    def __init__(self, thread: str, turn: str) -> None:
+    def __init__(self, thread: str, turn: str, engine: tts.Engine | None = None) -> None:
         self.thread, self.turn = thread, turn
-        self.engine = tts.engine(config.load()["tts"])
-        self.dir = job_dir(thread, turn)
+        self.engine = engine or tts.engine(config.load()["tts"])
+        self.dir = job_dir(thread, turn, self.engine.key())
         self.cond = threading.Condition()
         self.durations: list[float] = []
         self.timeline: list[dict] = []  # per sentence: start t, duration d (seconds)
@@ -188,14 +191,28 @@ JOBS: dict[str, Job] = {}
 JOBS_LOCK = threading.Lock()
 
 
-def job(thread: str, turn: str) -> Job:
-    key = f"{thread}|{turn}"
+def job(thread: str, turn: str, voice: str | None = None) -> Job:
+    """The job for this turn in this voice id (default voice when None)."""
+    engine = tts.engine(config.load()["tts"], voice)
+    key = f"{thread}|{turn}|{engine.key()}"
     with JOBS_LOCK:
         j = JOBS.get(key)
         if j is None or (j.complete and not (j.dir / "manifest.json").exists()):
-            j = JOBS[key] = Job(thread, turn)
+            j = JOBS[key] = Job(thread, turn, engine)
         j.dir.touch()
         return j
+
+
+def sample(voice: str) -> Path:
+    """A short fixed sentence in this voice as m4a, cached on disk so each voice is synthesized once."""
+    engine = tts.engine(config.load()["tts"], voice)
+    name = hashlib.sha1(f"{engine.key()}|{tts.SAMPLE_TEXT}".encode()).hexdigest()[:20]
+    out = paths.cache_dir() / SAMPLES / f"{name}.m4a"
+    if not out.exists():
+        samples, rate = synth_chunk(engine, tts.SAMPLE_TEXT)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        encode(samples, rate, out, "mp4")
+    return out
 
 
 def purge_loop(keep: set[str]) -> None:
