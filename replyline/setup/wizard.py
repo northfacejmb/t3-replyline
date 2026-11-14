@@ -273,6 +273,8 @@ def run_setup(args: argparse.Namespace, argv: list[str], runner: Runner) -> int:
             raise SetupError(f"tailscale serve failed: {r.err.strip() or r.out.strip()}")
         say(f"tailscale: {url} -> {tailscale.target(port)}")
     if want_service:
+        if runner.http_status(f"http://127.0.0.1:{port}/") is not None and not service.running(runner):
+            say(f"warning: something already answers on port {port}; stop it first or the service cannot bind")
         dirs = [str(Path(w).parent) for w in (runner.which("ffmpeg"), runner.which("tailscale")) if w]
         try:
             service.install(bin_path, port, service.env_path(dirs), runner)

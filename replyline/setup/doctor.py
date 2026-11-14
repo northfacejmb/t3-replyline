@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sqlite3
+import tomllib
 from pathlib import Path
 
 from replyline import config, paths
@@ -46,6 +47,14 @@ def t3_db() -> dict:
         return check("t3:db", False, f"{db}: {e}")
 
 
+def codex_hooks_enabled(runner: Runner) -> bool:
+    text = runner.read(Path.home() / ".codex" / "config.toml") or ""
+    try:
+        return tomllib.loads(text).get("features", {}).get("hooks") is True
+    except tomllib.TOMLDecodeError:
+        return False
+
+
 def hooks(runner: Runner) -> list[dict]:
     out = []
     for h in ("claude", "codex"):
@@ -59,6 +68,8 @@ def hooks(runner: Runner) -> list[dict]:
             out.append(check(f"hooks:{h}", False, str(e)))
             continue
         missing = [e for e, ok in got.items() if not ok]
+        if h == "codex" and not missing and not codex_hooks_enabled(runner):
+            missing = ["[features] hooks = true in ~/.codex/config.toml"]
         out.append(check(f"hooks:{h}", not missing, f"missing {', '.join(missing)}" if missing else str(f)))
     return out
 

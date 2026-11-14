@@ -54,3 +54,15 @@ def test_doctor_tts_and_key(home: Path, monkeypatch: pytest.MonkeyPatch, capsys:
     by = {c["name"]: c for c in json.loads(capsys.readouterr().out)["checks"]}
     assert by["tts:engine"]["ok"] is True
     assert by["tts:key"] == {"name": "tts:key", "ok": True, "detail": "keychain sk-…abcd"}
+
+
+def test_doctor_codex_needs_feature_flag(home: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    (home / ".codex").mkdir()
+    harness.install("codex", Path("/r/bin/replyline"), FakeRunner())
+    cli.main(["doctor", "--json", "--quick"], FakeRunner())
+    by = {c["name"]: c for c in json.loads(capsys.readouterr().out)["checks"]}
+    assert by["hooks:codex"]["ok"] is False and "features" in by["hooks:codex"]["detail"]
+    (home / ".codex" / "config.toml").write_text("[features]\nhooks = true\n")
+    cli.main(["doctor", "--json", "--quick"], FakeRunner())
+    by = {c["name"]: c for c in json.loads(capsys.readouterr().out)["checks"]}
+    assert by["hooks:codex"]["ok"] is True
