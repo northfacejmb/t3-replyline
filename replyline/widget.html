@@ -51,11 +51,9 @@ body:not(.on):not(.full) .x{display:none}
 #hf{display:none}.full #hf{display:block;padding:8px 56px 10px 22px;border-bottom:1px solid var(--soft);color:var(--dim)}
 #hf summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:10px}#hf summary::-webkit-details-marker{display:none}
 #hf pre{white-space:pre-wrap;font:12px/1.5 ui-monospace,Menlo,monospace;max-height:30vh;overflow:auto;margin:8px 0 0;color:var(--dim)}
-/* voice chips: small widget (pick before play) and full screen */
-#vp{display:none;gap:6px;margin-left:8px;overflow-x:auto;scrollbar-width:none}.pick #vp{display:flex}.pick #ws{display:none}
-#vp .pill{height:26px!important;padding:0 9px;font-size:12px}
+/* full screen: one button with the current voice; it opens the voice picker */
 .pill.sel{background:CanvasText;color:Canvas;border-color:CanvasText}
-#vs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}#vs:empty{display:none}
+#vs{display:flex;margin-bottom:8px}#vs:empty{display:none}
 /* voice picker (full screen only) */
 #vk{display:none}
 .full.vk #vk{display:flex;flex-direction:column;position:fixed;inset:0;z-index:5;background:Canvas}
@@ -89,7 +87,6 @@ body:not(.on):not(.full) .x{display:none}
 <button id=sp class=x aria-label=Speed>1×</button>
 <button id=cx class=x aria-label="Close player"><svg viewBox="0 0 24 24" fill=none stroke=currentColor stroke-width=2 stroke-linecap=round><path d="M18 6 6 18M6 6l12 12"/></svg></button>
 <span id=ws></span>
-<span id=vp></span>
 </div>
 </div>
 <div id=vk><div class=vh><button id=vkx aria-label="Close voices"><svg viewBox="0 0 24 24" fill=none stroke=currentColor stroke-width=2 stroke-linecap=round><path d="M18 6 6 18M6 6l12 12"/></svg></button>Voices</div><div id=vl></div></div>
@@ -106,26 +103,20 @@ let rate=+st('sayRate')||1,resume=+st(KEY)||0,saved=0;
 const fmt=s=>isFinite(s)?Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0'):'';
 const icon=k=>pp.innerHTML=I[k];icon('play');sp.textContent=rate+'×';
 /* voices are "<engine>:<voice>" ids; favorites/default come from the config (CFG.voices) */
-const VC=CFG.voices||{favorites:[],default:''},VKEY='sayVoice:'+QS;
-let VOICE=st(VKEY)||VC.default||'';
+const VC=CFG.voices||{favorites:[],default:''};
+let VOICE=VC.default||'';  // play always starts in the default voice
 const EQ=()=>QS+(VOICE?'&v='+encodeURIComponent(VOICE):'');
 const vname=id=>{const e=id.split(':')[0],v=id.slice(e.length+1);return e==='kokoro'?v.slice(3).replace(/^./,m=>m.toUpperCase()):v};
 function load(){document.body.classList.add('on');if(a.src)return;a.src=(HLS?'hls.m3u8?':'say?')+EQ();a.playbackRate=rate;icon('load')}
 a.onloadedmetadata=()=>{if(resume>1){a.currentTime=resume;resume=0}};
 const playNow=()=>{load();a.play().catch(e=>t.textContent=e.message)};
-function setVoice(id){  // switch voice, keep the position
-  document.body.classList.remove('pick');
-  if(id!==VOICE){if(a.src){resume=a.currentTime||resume;a.pause();a.removeAttribute('src');a.load()}
-    VOICE=id;st(VKEY,id);gen++;sents=[];tx.innerHTML='';nowS=nowW=null;polling=false;layout()}
-  chips();playNow()}
-function chips(){  // favorites as chips: inline (pick) row and full screen row
-  for(const box of [vp,vs]){box.innerHTML='';
-    for(const id of VC.favorites){const b=document.createElement('button');b.className='pill'+(id===VOICE?' sel':'');
-      b.textContent=vname(id);b.onclick=e=>{e.preventDefault();setVoice(id)};box.appendChild(b)}}
-  const m=document.createElement('button');m.className='pill';m.innerHTML=MIC+'Voices';m.onclick=openVoices;vs.appendChild(m)}
-pp.onclick=()=>{const B=document.body;
-  if(!a.src&&VC.favorites.length>1&&!B.classList.contains('full')){resume=+st(KEY)||resume;chips();B.classList.toggle('pick');return}
-  load();a.paused?a.play().catch(e=>t.textContent=e.message):a.pause()};
+function setVoice(id){  // switch this reply to another voice; keep the position, keep playing if it was
+  if(id===VOICE)return;const was=a.src&&!a.paused;
+  if(a.src){resume=a.currentTime||resume;a.pause();a.removeAttribute('src');a.load()}
+  VOICE=id;gen++;sents=[];tx.innerHTML='';nowS=nowW=null;polling=false;layout();voiceBtn();if(was)playNow()}
+function voiceBtn(){vs.innerHTML='';const b=document.createElement('button');b.className='pill';
+  b.innerHTML=MIC+'<span></span>';b.lastChild.textContent=vname(VOICE)+' ▾';b.onclick=openVoices;vs.appendChild(b)}
+pp.onclick=()=>{load();a.paused?a.play().catch(e=>t.textContent=e.message):a.pause()};
 const end=()=>isFinite(a.duration)?a.duration:(a.seekable.length?a.seekable.end(0):a.currentTime);
 const seek=s=>{load();a.currentTime=Math.max(0,Math.min(end()||s,s))};
 const jump=d=>seek(a.currentTime+d);
@@ -229,7 +220,7 @@ async function fresh(b){
   catch(e){b.textContent='Failed'}}
 fr2.onclick=e=>{e.preventDefault();fresh(fr2)};
 cx.onclick=()=>{a.pause();if(a.currentTime>1)st(KEY,a.currentTime);resume=+st(KEY)||0;
-  a.removeAttribute('src');a.load();document.body.classList.remove('on','pick')};  // stop; the next play asks for the voice again
+  a.removeAttribute('src');a.load();document.body.classList.remove('on')};  // stop; the next play resumes here
 let hfLoaded=false;
 function loadHandoff(){if(hfLoaded)return;hfLoaded=true;fetch('handoff.json?'+QS).then(r=>r.json()).then(j=>{hp.textContent=j.text||'';if(j.same===false){FR=NEW+'Hand off to new thread';fr2.innerHTML=FR}else if(j.fresh){FR=ER+'<span>Fresh context</span><span class=mu>+ hand off</span>';fr2.innerHTML=FR}}).catch(()=>hfLoaded=false)}
 addEventListener('resize',()=>{if(innerHeight>200)loadHandoff()});if(innerHeight>200)loadHandoff();
@@ -278,8 +269,8 @@ function sample(id,r){
 async function save(id,q){
   try{const r=await fetch('voice-settings?'+QS+'&v='+encodeURIComponent(id)+q,{method:'POST',headers:{'X-Replyline':'1'}});
     if(!r.ok)return;const j=await r.json();VL.favorites=j.favorites;VL.default=j.default;
-    VC.favorites=j.favorites;VC.default=j.default;drawVoices();chips()}catch(e){}}
-chips();
+    VC.favorites=j.favorites;VC.default=j.default;drawVoices();setVoice(j.default)}catch(e){}}
+voiceBtn();
 
 /* pinch to resize transcript text */
 let pinch=null;
