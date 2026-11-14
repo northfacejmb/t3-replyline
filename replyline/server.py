@@ -1,0 +1,176 @@
+"""Replyline HTTP server (stdlib). Bound to 127.0.0.1; Tailscale serve publishes it over HTTPS.
+
+GET  /<code>                 widget page (iframed into the reply by html_render)
+GET  /hls.m3u8?c=<code>      HLS playlist; grows sentence by sentence (iOS)
+GET  /seg/<i>.ts?c=<code>    one HLS segment (MPEG-TS, AAC)
+GET  /say?c=<code>           whole reply as one m4a (browsers without HLS, e.g. T3 desktop)
+GET  /text?c=<code>          the cleaned text that is spoken
+GET  /timing.json?c=<code>   sentences with start/duration (transcript highlight)
+GET  /stats.json?c=<code>    context, cache, duration, model, files
+GET  /latest.json?c=<code>   newest user message id in the thread (pause on new message)
+GET  /handoff.json?c=<code>  hand-off preview
+POST /handoff?c=<code>       /clear + hand off (header X-Replyline: 1)
+POST /prepare?thread=&turn=  start synthesis, return the turn's code (local token only; hooks)
+
+Security rules: replyline/security.py.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs, urlparse
+
+from replyline import audio, config, paths, security, t3db, tts
+from replyline.speech import timing
+from replyline.widgets.handoff import handoff, start_handoff
+from replyline.widgets.stats import turn_stats
+
+WIDGET = Path(__file__).with_name("widget.html")  # read per request, so edits apply live
+CODES: security.Codes | None = None
+
+
+def codes() -> security.Codes:
+    global CODES
+    if CODES is None:
+        CODES = security.Codes()
+    return CODES
+
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self, *args: object) -> None:  # keep service logs quiet
+        pass
+
+    def resolve(self) -> tuple[str | None, str | None, str | None]:
+        """(thread, turn, code). A code reaches only its own turn; raw ids need the local token."""
+        u = urlparse(self.path)
+        qs = parse_qs(u.query)
+        code = qs.get("c", [None])[0] or u.path.strip("/")
+        hit = codes().get(code)
+        if hit:
+            return (*hit, code)
+        if security.token_ok(self.headers.get(security.TOKEN_HEADER)):
+            thread = qs.get("thread", [None])[0] or t3db.newest_mobile_thread()
+            turn = qs.get("turn", [None])[0]
+            if thread and not turn:
+                turn = t3db.reply(thread, None)[0]
+            return thread, turn, None
+        return None, None, None
+
+    def cors_ok(self) -> bool:
+        _, _, code = self.resolve()
+        return bool(code)
+
+    def do_OPTIONS(self) -> None:  # noqa: N802
+        if not self.cors_ok():
+            return self.send(403, b"forbidden", "text/plain")
+        self.send(204, b"", "text/plain", {"Access-Control-Allow-Methods": "GET, POST",
+                                           "Access-Control-Allow-Headers": security.ACTION_HEADER,
+                                           "Access-Control-Max-Age": "600"})
+
+    def do_POST(self) -> None:  # noqa: N802
+        thread, turn, code = self.resolve()
+        path = urlparse(self.path).path
+        if not thread or not turn:
+            return self.send(403, b"forbidden", "text/plain")
+        if path == "/handoff":
+            if self.headers.get(security.ACTION_HEADER) != "1" or not code:
+                return self.send(403, b"forbidden", "text/plain")
+            return self.send(200, json.dumps(start_handoff(thread, turn)).encode(), "application/json")
+        if path == "/prepare" and code is None:  # local token only
+            audio.job(thread, turn)
+            return self.send(200, codes().code_for(thread, turn).encode(), "text/plain")
+        self.send(404, b"not found", "text/plain")
+
+    def do_GET(self) -> None:  # noqa: N802
+        path = urlparse(self.path).path
+        try:
+            thread, turn, code = self.resolve()
+            if not thread or not turn:
+                return self.send(403, b"forbidden", "text/plain")
+            q = "c=" + (code or codes().code_for(thread, turn))
+            if path == "/" or codes().get(path.strip("/")):
+                page = WIDGET.read_text().replace("__QS__", q).replace("__CFG__", json.dumps(config.page_config()))
+                return self.send(200, page.encode(), "text/html; charset=utf-8")
+            if path == "/text":
+                return self.send(200, audio.reply_state(thread, turn)[1].encode(), "text/plain; charset=utf-8")
+            if path == "/latest.json":
+                return self.send(200, json.dumps({"turn": t3db.latest_user_message(thread)}).encode(),
+                                 "application/json")
+            if path == "/handoff.json":
+                return self.send(200, json.dumps(handoff(thread, turn)).encode(), "application/json")
+            if path == "/stats.json":
+                return self.send(200, json.dumps(turn_stats(thread, turn)).encode(), "application/json")
+            j = audio.job(thread, turn)
+            if path == "/timing.json":
+                _, text, _ = audio.reply_state(thread, turn)
+                body = json.dumps({"complete": j.complete, "chunks": timing(text, j.timeline)})
+                return self.send(200, body.encode(), "application/json")
+            if path == "/hls.m3u8":
+                return self.send(200, j.playlist(q).encode(), "application/vnd.apple.mpegurl")
+            if path.startswith("/seg/"):
+                seg = j.dir / f"{int(path[5:].removesuffix('.ts'))}.ts"
+                if not seg.exists():
+                    return self.send(404, b"no segment", "text/plain")
+                return self.send_bytes(seg.read_bytes(), "video/mp2t")
+            if path == "/say":
+                return self.send_bytes(j.whole().read_bytes(), "audio/mp4")
+            self.send(404, b"not found", "text/plain")
+        except Exception as e:  # noqa: BLE001
+            self.send(500, str(e).encode(), "text/plain")
+
+    def send_bytes(self, body: bytes, mime: str) -> None:
+        rng = self.headers.get("Range", "")
+        if rng.startswith("bytes="):
+            lo_s, _, hi_s = rng[6:].partition("-")
+            lo = int(lo_s or 0)
+            hi = min(int(hi_s) if hi_s else len(body) - 1, len(body) - 1)
+            return self.send(206, body[lo : hi + 1], mime, {"Content-Range": f"bytes {lo}-{hi}/{len(body)}"})
+        self.send(200, body, mime)
+
+    def send(self, status: int, body: bytes, mime: str, extra: dict | None = None) -> None:
+        self.send_response(status)
+        self.send_header("Content-Type", mime)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Accept-Ranges", "bytes")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        if self.cors_ok():
+            self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("Cache-Control", "no-store")
+        for k, v in (extra or {}).items():
+            self.send_header(k, v)
+        self.end_headers()
+        self.wfile.write(body)
+
+
+def serve(port: int | None = None, host: str = "127.0.0.1") -> None:
+    cfg = config.load()
+    port = port or int(cfg["server"]["port"])
+    paths.cache_dir().mkdir(parents=True, exist_ok=True)
+    codes()
+    security.local_token()
+
+    def warm() -> None:
+        try:
+            tts.engine(cfg["tts"]).warm()
+        except Exception as e:  # noqa: BLE001 — server still serves stats without audio
+            print(f"tts warm-up failed: {e}", flush=True)
+
+    threading.Thread(target=warm, daemon=True).start()
+    threading.Thread(target=audio.purge_loop, args=({security.CODES_NAME},), daemon=True).start()
+    print(f"replyline on http://{host}:{port}", flush=True)
+    ThreadingHTTPServer((host, port), Handler).serve_forever()
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(prog="replyline serve")
+    ap.add_argument("--port", type=int, default=None)
+    args = ap.parse_args()
+    serve(args.port)
+
+
+if __name__ == "__main__":
+    main()

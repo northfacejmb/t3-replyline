@@ -1,0 +1,203 @@
+<!doctype html><meta name=viewport content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<style>
+:root{color-scheme:light dark;--fg:CanvasText;--dim:color-mix(in srgb,CanvasText 55%,transparent);--faint:color-mix(in srgb,CanvasText 38%,transparent);--soft:color-mix(in srgb,CanvasText 10%,transparent);--fs:19px}
+html,body{margin:0;background:transparent;font:500 13px -apple-system,system-ui,sans-serif;color:var(--fg)}
+body{padding:24px 48px 0 0}
+.p{display:flex;align-items:center;gap:2px;height:36px}
+button{all:unset;display:grid;place-items:center;width:30px;height:30px;border-radius:50%;cursor:pointer;color:var(--fg)}
+button:active{background:var(--soft)}
+#pp{width:28px;height:28px;background:var(--soft);color:var(--dim)}
+.on #pp{background:var(--fg);color:Canvas}
+#sp{width:auto;padding:0 6px;border-radius:999px;font-variant-numeric:tabular-nums;color:var(--dim)}
+#t{margin:0 6px;font-variant-numeric:tabular-nums;color:var(--dim);white-space:nowrap}
+.bar{height:2px;margin:0 2px 2px;border-radius:1px;background:var(--soft)}
+#f{height:100%;width:0;border-radius:1px;background:var(--fg)}
+svg{width:20px;height:20px}#pp svg{width:16px;height:16px}
+body:not(.on):not(.full) .x{display:none}
+#tx{display:none}
+.spin{animation:r 1s linear infinite}@keyframes r{to{transform:rotate(360deg)}}
+/* full screen: transcript above, controls pinned below */
+.full{padding:0;height:100vh;display:flex;flex-direction:column}
+.full #tx{display:block;flex:1;min-height:0;overflow-y:auto;padding:28px 22px 40vh;font:400 var(--fs)/1.6 -apple-system,system-ui,sans-serif;
+  color:var(--fg);touch-action:pan-y;-webkit-user-select:none;user-select:none}
+.full #tx p{margin:0 0 .9em}
+.full .s{transition:color .25s}
+.full.pl #tx{color:var(--faint)}.full .s.now{color:var(--fg)}  /* dim the rest only while audio plays */
+.full .w{border-radius:.25em;transition:background-color .12s}
+.full .w.now{background:color-mix(in srgb,CanvasText 14%,transparent)}
+.full #ctl{padding:6px 16px calc(10px + env(safe-area-inset-bottom));border-top:1px solid var(--soft)}
+.full .p{justify-content:center;height:52px;gap:10px}
+.full button{width:42px;height:42px}.full svg{width:26px;height:26px}
+.full #pp{width:52px;height:52px;background:var(--fg);color:Canvas}.full #pp svg{width:24px;height:24px}
+.full .bar{margin:4px 0 8px;height:3px}
+#ws{display:flex;align-items:center;gap:11px;margin-left:8px;font-size:12px;color:var(--dim);white-space:nowrap;overflow:hidden;font-variant-numeric:tabular-nums}
+#ws span{display:inline-flex;align-items:center;gap:4px}#ws svg{width:14px;height:14px}
+.on #ws,.full #ws{display:none}
+.hot{color:#e8a33d}.ad{color:#3fb950;font-style:normal}.dl{color:#f85149;font-style:normal}
+#hd{display:none}
+.full #hd{display:block;padding:14px 56px 10px 22px;border-bottom:1px solid var(--soft);color:var(--dim)}
+#hd .r{display:flex;gap:10px;padding:3px 0}#hd .r>span:first-child{width:62px;flex:none}
+#hd b{color:var(--fg);font-weight:600}
+#hd svg{width:14px;height:14px;vertical-align:-2px}
+#hd .m{height:4px;border-radius:2px;background:var(--soft);margin:2px 0 6px 72px}#hd .m i{display:block;height:100%;border-radius:2px;background:var(--fg)}
+#hd summary{cursor:pointer;list-style:none}#hd summary::-webkit-details-marker{display:none}
+#hd ul{margin:6px 0 2px;padding:0;list-style:none;max-height:132px;overflow:auto;font:12px/1.7 ui-monospace,Menlo,monospace}
+#hd li{display:flex;gap:8px}#hd li span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;direction:rtl;text-align:left}
+#cx{color:var(--dim);margin-left:auto}#cx svg{width:16px;height:16px}.full #cx{display:none}
+.pill{display:inline-flex!important;align-items:center;gap:6px;width:auto!important;height:30px!important;padding:0 11px;border-radius:8px!important;
+  border:1px solid color-mix(in srgb,CanvasText 18%,transparent);font:500 13px -apple-system,system-ui,sans-serif;white-space:nowrap}
+.pill svg{width:15px!important;height:15px!important}.pill code{font:500 12.5px ui-monospace,Menlo,monospace}.pill .mu{color:var(--dim)}
+#hf summary>span{display:inline-flex;align-items:center;gap:4px;font-size:12px}#hf summary>span svg{width:14px;height:14px}
+#hf{display:none}.full #hf{display:block;padding:8px 56px 10px 22px;border-bottom:1px solid var(--soft);color:var(--dim)}
+#hf summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:10px}#hf summary::-webkit-details-marker{display:none}
+#hf pre{white-space:pre-wrap;font:12px/1.5 ui-monospace,Menlo,monospace;max-height:30vh;overflow:auto;margin:8px 0 0;color:var(--dim)}
+#zm{position:fixed;top:12px;left:50%;transform:translateX(-50%);padding:4px 10px;border-radius:999px;background:var(--soft);
+  color:var(--dim);font-size:12px;opacity:0;transition:opacity .3s;pointer-events:none}
+</style>
+<div id=hd></div>
+<div id=hf><details><summary><button id=fr2 class=pill></button><span>Preview<svg viewBox="0 0 24 24" fill=none stroke=currentColor stroke-width=2 stroke-linecap=round stroke-linejoin=round><path d="m6 9 6 6 6-6"/></svg></span></summary><pre id=hp></pre></details></div>
+<div id=tx></div>
+<div id=ctl>
+<div class="bar x"><div id=f></div></div>
+<div class=p>
+<button id=bk class=x aria-label="Back 15 seconds"><svg viewBox="0 0 24 24" fill=none stroke=currentColor stroke-width=1.8 stroke-linecap=round><path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 3v4h4"/><text x=12 y=15.5 font-size=7.5 text-anchor=middle fill=currentColor stroke=none font-weight=700>15</text></svg></button>
+<button id=pp aria-label=Play></button>
+<button id=fw class=x aria-label="Forward 15 seconds"><svg viewBox="0 0 24 24" fill=none stroke=currentColor stroke-width=1.8 stroke-linecap=round><path d="M20 12a8 8 0 1 1-2.4-5.7"/><path d="M20 3v4h-4"/><text x=12 y=15.5 font-size=7.5 text-anchor=middle fill=currentColor stroke=none font-weight=700>15</text></svg></button>
+<span id=t class=x></span>
+<button id=sp class=x aria-label=Speed>1×</button>
+<button id=cx class=x aria-label="Close player"><svg viewBox="0 0 24 24" fill=none stroke=currentColor stroke-width=2 stroke-linecap=round><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+<span id=ws></span>
+</div>
+</div>
+<div id=zm></div>
+<audio id=a preload=none playsinline></audio>
+<script>
+const CFG=__CFG__,QS='__QS__',KEY='sayPos:'+QS,RATES=[1,1.25,1.5,2];
+const HLS=!!a.canPlayType('application/vnd.apple.mpegurl');
+const I={play:'<svg viewBox="0 0 24 24" fill=currentColor><path d="M8 5.5v13l10.5-6.5z"/></svg>',
+pause:'<svg viewBox="0 0 24 24" fill=currentColor><rect x=6.5 y=5 width=4 height=14 rx=1 /><rect x=13.5 y=5 width=4 height=14 rx=1 /></svg>',
+load:'<svg class=spin viewBox="0 0 24 24" fill=none stroke=currentColor stroke-width=2.4 stroke-linecap=round><path d="M12 4a8 8 0 1 0 8 8"/></svg>'};
+const st=(k,v)=>{try{return v===undefined?localStorage[k]:(v===null?localStorage.removeItem(k):localStorage[k]=v)}catch(e){}};
+let rate=+st('sayRate')||1,resume=+st(KEY)||0,saved=0;
+const fmt=s=>isFinite(s)?Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0'):'';
+const icon=k=>pp.innerHTML=I[k];icon('play');sp.textContent=rate+'×';
+function load(){document.body.classList.add('on');if(a.src)return;a.src=(HLS?'hls.m3u8?':'say?')+QS;a.playbackRate=rate;icon('load')}
+a.onloadedmetadata=()=>{if(resume>1){a.currentTime=resume;resume=0}};
+pp.onclick=()=>{load();a.paused?a.play().catch(e=>t.textContent=e.message):a.pause()};
+const end=()=>isFinite(a.duration)?a.duration:(a.seekable.length?a.seekable.end(0):a.currentTime);
+const seek=s=>{load();a.currentTime=Math.max(0,Math.min(end()||s,s))};
+const jump=d=>seek(a.currentTime+d);
+bk.onclick=()=>jump(-15);fw.onclick=()=>jump(15);
+sp.onclick=()=>{rate=RATES[(RATES.indexOf(rate)+1)%RATES.length];a.playbackRate=rate;sp.textContent=rate+'×';st('sayRate',rate)};
+const pl=on=>document.body.classList.toggle('pl',on);
+a.onplaying=()=>{icon('pause');a.playbackRate=rate;pl(true);watchNew()};a.onpause=()=>{icon('play');pl(false)};a.onwaiting=()=>icon('load');
+a.onended=()=>{icon('play');st(KEY,null);a.currentTime=0};
+a.ontimeupdate=()=>{const d=end(),live=!isFinite(a.duration);
+t.textContent=fmt(a.currentTime)+(live?'':' / '+fmt(d));f.style.width=(d?100*a.currentTime/d:0)+'%';
+if(Math.abs(a.currentTime-saved)>3){saved=a.currentTime;st(KEY,saved)}};
+a.onerror=()=>{icon('play');t.textContent='Not ready yet. Tap again.';a.removeAttribute('src')};
+if('mediaSession' in navigator){navigator.mediaSession.metadata=new MediaMetadata({title:'Claude reply',artist:'T3 Code'});
+navigator.mediaSession.setActionHandler('seekbackward',()=>jump(-15));navigator.mediaSession.setActionHandler('seekforward',()=>jump(15));}
+
+/* ---- full screen transcript (only when the frame is tall) ---- */
+let sents=[],words=[],nowS=null,nowW=null,polling=false,userScroll=0;
+const fs0=+st('sayFont')||19;document.documentElement.style.setProperty('--fs',fs0+'px');
+function layout(){const full=innerHeight>200;document.body.classList.toggle('full',full);if(full&&!polling){polling=true;poll()}}
+addEventListener('resize',layout);layout();
+async function poll(){
+  try{const r=await fetch('timing.json?'+QS);const j=await r.json();render(j.chunks);if(j.complete)return}catch(e){}
+  setTimeout(poll,2000)}
+function render(chunks){
+  chunks.forEach((c,i)=>{
+    let s=sents[i];
+    if(!s){if(i===0||c.p||!tx.lastElementChild)tx.appendChild(document.createElement('p'));
+      const el=document.createElement('span');el.className='s';
+      const ws=c.text.split(/(\s+)/);
+      el.innerHTML=ws.map(w=>/^\s+$/.test(w)?w:'<span class=w>'+w.replace(/[&<]/g,m=>m=='&'?'&amp;':'&lt;')+'</span>').join('');
+      tx.lastElementChild.appendChild(el);tx.lastElementChild.appendChild(document.createTextNode(' '));
+      s=sents[i]={el,ws:[...el.querySelectorAll('.w')],t:null,d:null}}
+    if(c.t!=null&&s.t==null){s.t=c.t;s.d=c.d;
+      // estimate word times inside the sentence by length, with pauses after punctuation
+      const wt=s.ws.map(w=>{const x=w.textContent;return x.length+1+(/[.!?]$/.test(x)?4:/[,;:]$/.test(x)?2:0)});
+      const tot=wt.reduce((p,q)=>p+q,0);let acc=c.t;
+      s.ws.forEach((w,k)=>{w.dataset.t=acc;acc+=c.d*wt[k]/tot;w.dataset.e=acc})}
+  })}
+tx.addEventListener('click',e=>{const w=e.target.closest('.w');if(w&&w.dataset.t){seek(+w.dataset.t+0.01);if(a.paused)a.play()}});
+tx.addEventListener('scroll',()=>{if(!programmatic)userScroll=Date.now()},{passive:true});
+let programmatic=false;
+function tick(){
+  if(document.body.classList.contains('full')){const ct=a.currentTime;
+    const s=sents.find(s=>s.t!=null&&ct>=s.t&&ct<s.t+s.d+0.15);
+    if(s!==nowS){nowS&&nowS.el.classList.remove('now');s&&s.el.classList.add('now');nowS=s;
+      if(s&&Date.now()-userScroll>4000){programmatic=true;s.el.scrollIntoView({behavior:'smooth',block:'center'});setTimeout(()=>programmatic=false,600)}}
+    const w=s&&s.ws.find(w=>ct>=+w.dataset.t&&ct<+w.dataset.e);
+    if(w!==nowW){nowW&&nowW.classList.remove('now');w&&w.classList.add('now');nowW=w}}
+  requestAnimationFrame(tick)}
+requestAnimationFrame(tick);
+
+/* stop playing when a new message is sent in this thread (audio.stopOnNewMessage) */
+let base=null,watching=false;
+async function latest(){try{return(await(await fetch('latest.json?'+QS)).json()).turn}catch(e){return base}}
+async function watchNew(){if(!CFG.audio.stopOnNewMessage||watching)return;watching=true;base=await latest();
+  while(!a.paused){await new Promise(r=>setTimeout(r,2000));const now=await latest();if(now&&base&&now!==base){a.pause();break}}
+  watching=false}
+
+/* ---- turn stats: context, cache, duration, files ---- */
+let S={};
+const K=n=>n>=1e6?+(n/1e6).toFixed(2)+'M':n>=1e3?Math.round(n/1e3)+'k':''+n;
+const dur=x=>x<60?Math.round(x)+'s':Math.floor(x/60)+'m'+(Math.round(x%60)?' '+Math.round(x%60)+'s':'');
+const ring=p=>'<svg viewBox="0 0 16 16"><circle cx=8 cy=8 r=6 fill=none stroke=currentColor stroke-opacity=.25 stroke-width=2.2 /><circle cx=8 cy=8 r=6 fill=none stroke=currentColor stroke-width=2.2 stroke-linecap=round stroke-dasharray="'+(37.7*p).toFixed(1)+' 38" transform="rotate(-90 8 8)"/></svg>';
+const CLK='<svg viewBox="0 0 16 16" fill=none stroke=currentColor stroke-width=1.6 stroke-linecap=round><circle cx=8 cy=8 r=6.2 /><path d="M8 4.8V8l2.2 1.4"/></svg>';
+const FIL='<svg viewBox="0 0 24 24" fill=none stroke=currentColor stroke-width=2 stroke-linecap=round stroke-linejoin=round><path d="M20 7h-3a2 2 0 0 1-2-2V2"/><path d="M9 18a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h7l4 4v10a2 2 0 0 1-2 2Z"/><path d="M3 7.6v12.8A1.6 1.6 0 0 0 4.6 22h9.8"/></svg>';
+const esc=x=>String(x).replace(/[&<>]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;'})[m]);
+function draw(){
+  const ws_=[],hd_=[];
+  if(S.used&&S.max){const p=S.used/S.max,lim=x=>String(x).endsWith('%')?parseFloat(x)/100*S.max:+x,c=CFG.context,
+      h=' style="color:'+(S.used>=lim(c.red)?'#f85149':S.used>=lim(c.yellow)?'#d29922':'#3fb950')+'"'; // thresholds: ~/.config/replyline/config.json
+    ws_.push('<span'+h+'>'+ring(p)+Math.round(S.used/1e3)+'k</span>');
+    hd_.push('<div class=r><span>Context</span><span'+h+'><b>'+K(S.used)+'</b> / '+K(S.max)+' · '+Math.round(p*100)+'%</span></div><div class=m><i style="width:'+(100*p).toFixed(1)+'%"></i></div>')}
+  if(S.latest&&S.cacheExpires){const left=(Date.parse(S.cacheExpires)-Date.now())/1000;
+    const m=Math.ceil(left/60),ic=left<=0?'💤':m<=CFG.cache.yawnMin?'🥱':CLK,
+      idle=S.ended?(Date.now()-Date.parse(S.ended))/6e4:0;  // minutes since the turn finished
+    if(idle>=CFG.cache.showAfterMin)ws_.push('<span>'+ic+(left>0?m+'m':'')+'</span>');
+    hd_.push('<div class=r><span>Cache</span><span>'+(left>0?ic+' <b>'+(m<=CFG.cache.yawnMin?'expiring':'warm')+'</b> · '+m+' min left':'💤 <b>cold</b> · next turn re-reads the context')+'</span></div>')}
+  if(S.started){const run=S.status==='running',x=((S.ended?Date.parse(S.ended):Date.now())-Date.parse(S.started))/1000;
+    ws_.push('<span>'+(run?'… ':'')+dur(x)+'</span>');
+    hd_.push('<div class=r><span>Turn</span><span><b>'+dur(x)+'</b>'+(run?' (running)':'')+(S.out?' · '+K(S.out)+' out':'')+(S.model?' · '+esc(S.model):'')+'</span></div>')}
+  const F=S.files||[];if(F.length){const ad=F.reduce((q,f)=>q+f.a,0),dl=F.reduce((q,f)=>q+f.d,0);
+    ws_.push('<span>'+FIL+F.length+' <i class=ad>+'+ad+'</i><i class=dl>−'+dl+'</i></span>');
+    hd_.push('<details><summary class=r><span>Files</span><span>'+FIL+' <b>'+F.length+' changed</b> <i class=ad>+'+ad+'</i> <i class=dl>−'+dl+'</i> ▾</span></summary><ul>'+
+      F.map(f=>'<li><span>'+esc(f.p)+'</span><i class=ad>+'+f.a+'</i><i class=dl>−'+f.d+'</i></li>').join('')+'</ul></details>')}
+  ws.innerHTML=ws_.join('');const open=hd.querySelector('details[open]');hd.innerHTML=hd_.join('');if(open)hd.querySelector('details')?.setAttribute('open','')}
+async function stats(){try{S=await(await fetch('stats.json?'+QS)).json();draw()}catch(e){}
+  if(!S.status||S.status==='running')setTimeout(stats,5000)}
+stats();setInterval(draw,20000);
+
+/* ---- actions: start a fresh thread that points back at this one ---- */
+const ER='<svg viewBox="0 0 24 24" fill=none stroke=currentColor stroke-width=2 stroke-linecap=round stroke-linejoin=round><path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21"/><path d="M22 21H7"/><path d="m5 11 9 9"/></svg>',
+  NEW='<svg viewBox="0 0 24 24" fill=none stroke=currentColor stroke-width=2 stroke-linecap=round stroke-linejoin=round><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M12 7v6M9 10h6"/></svg>',
+  OK='<svg viewBox="0 0 24 24" fill=none stroke=currentColor stroke-width=2 stroke-linecap=round stroke-linejoin=round><path d="M20 6 9 17l-5-5"/></svg>';
+let FR=ER+'<code>/clear</code><span class=mu>+ hand off</span>';fr2.innerHTML=FR;
+async function fresh(b){
+  if(b.dataset.busy)return;
+  if(!b.dataset.armed){b.dataset.armed=1;b.innerHTML='Tap again to confirm';
+    setTimeout(()=>{if(!b.dataset.busy){delete b.dataset.armed;b.innerHTML=FR}},4000);return}
+  b.dataset.busy=1;b.innerHTML='Sending…';
+  try{const j=await(await fetch('handoff?'+QS,{method:'POST',headers:{'X-Replyline':'1'}})).json();b.innerHTML=j.ok?OK+(j.same?'Cleared, hand-off sent':'New thread started'):'Failed: '+esc((j.error||'').slice(0,60))}
+  catch(e){b.textContent='Failed'}}
+fr2.onclick=e=>{e.preventDefault();fresh(fr2)};
+cx.onclick=()=>{a.pause();document.body.classList.remove('on')};  // stop and go back to the stats row
+let hfLoaded=false;
+function loadHandoff(){if(hfLoaded)return;hfLoaded=true;fetch('handoff.json?'+QS).then(r=>r.json()).then(j=>{hp.textContent=j.text||'';if(j.same===false){FR=NEW+'Hand off to new thread';fr2.innerHTML=FR}}).catch(()=>hfLoaded=false)}
+addEventListener('resize',()=>{if(innerHeight>200)loadHandoff()});if(innerHeight>200)loadHandoff();
+
+/* pinch to resize transcript text */
+let pinch=null;
+const dist=e=>Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.touches[0].clientY-e.touches[1].clientY);
+tx.addEventListener('touchstart',e=>{if(e.touches.length===2)pinch={d:dist(e),fs:parseFloat(getComputedStyle(tx).fontSize)}},{passive:true});
+tx.addEventListener('touchmove',e=>{if(pinch&&e.touches.length===2){e.preventDefault();
+  const fs=Math.round(Math.max(13,Math.min(44,pinch.fs*dist(e)/pinch.d)));
+  document.documentElement.style.setProperty('--fs',fs+'px');zm.textContent=fs+' px';zm.style.opacity=1;st('sayFont',fs)}},{passive:false});
+tx.addEventListener('touchend',e=>{if(e.touches.length<2&&pinch){pinch=null;setTimeout(()=>zm.style.opacity=0,700)}});
+document.addEventListener('gesturestart',e=>e.preventDefault());document.addEventListener('gesturechange',e=>e.preventDefault());
+</script>
