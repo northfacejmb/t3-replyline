@@ -11,7 +11,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from replyline import security, server
+from replyline import config, security, server
 from replyline.security import CODE_RE
 from replyline.widgets import handoff as handoff_mod
 from tests.conftest import T3DB, Client, Response, Turn
@@ -351,3 +351,62 @@ class TestWithoutFfmpegDependencies:
 
 
 _ = Callable  # keep typing import used for fixtures above
+
+
+class TestContextSettings:
+    def post(self, c: Client, q: str, headers: dict[str, str] | None = None) -> Response:
+        return c.post(f"/context-settings?{q}", ACTION if headers is None else headers)
+
+    def test_needs_code_and_action_header(self, server_client: Client, code: str, token: dict[str, str]) -> None:
+        q = f"c={code}&yellow=200k&red=250k"
+        r = self.post(server_client, q, {})
+        assert r.status == 403  # no X-Replyline header
+        assert self.post(server_client, "yellow=200k&red=250k").status == 403  # no code
+        assert self.post(server_client, "c=AAAAAAAAAA&yellow=200k&red=250k").status == 403  # unknown code
+        assert (
+            self.post(server_client, "yellow=200k&red=250k", {**ACTION, **token}).status == 403
+        )  # token is not a code
+        assert "context" not in config.user_file()
+
+    def test_saves_and_applies(self, server_client: Client, code: str) -> None:
+        r = self.post(server_client, f"c={code}&yellow=200k&red=250000")
+        assert r.status == 200 and has_cors(r)
+        assert r.json() == {"context": {"yellow": 200_000, "red": 250_000}}
+        assert config.user_file()["context"] == {"yellow": 200_000, "red": 250_000}
+        page = server_client.get(f"/{code}").text
+        assert '"context": {"yellow": 200000, "red": 250000}' in page
+
+    def test_percent_and_mixed_units_use_the_turn_window(self, server_client: Client, code: str) -> None:
+        assert self.post(server_client, f"c={code}&yellow=100k&red=80%25").status == 200  # window 200k: 100k < 160k
+        r = self.post(server_client, f"c={code}&yellow=170k&red=80%25")
+        assert r.status == 400 and "below red" in r.text
+
+    @pytest.mark.parametrize(
+        "q",
+        [
+            "yellow=250k&red=200k",
+            "yellow=abc&red=200k",
+            "yellow=0%25&red=80%25",
+            "yellow=60%25&red=120%25",
+            "yellow=200k&red=250k&server.port=1",
+            "yellow=200k&red=250k&cache=1",
+            "yellow=200k&yellow=210k&red=250k",
+            "",
+        ],
+    )
+    def test_rejects_bad_values_and_extra_keys(self, server_client: Client, code: str, q: str) -> None:
+        r = self.post(server_client, f"c={code}&{q}")
+        assert r.status == 400
+        assert "context" not in config.user_file()
+
+    def test_reset_restores_defaults(self, server_client: Client, code: str, write_config: Callable) -> None:
+        write_config(context={"yellow": 200_000, "red": 250_000}, audio={"stopOnNewMessage": False})
+        r = self.post(server_client, f"c={code}&reset=1")
+        assert r.status == 200 and r.json() == {"context": config.DEFAULTS["context"]}
+        assert "context" not in config.user_file()
+        assert config.user_file()["audio"] == {"stopOnNewMessage": False}
+
+    def test_preflight_only_for_a_valid_code(self, server_client: Client, code: str) -> None:
+        assert server_client.options(f"/context-settings?c={code}").status == 204
+        r = server_client.options("/context-settings?c=AAAAAAAAAA")
+        assert r.status == 403 and not has_cors(r)

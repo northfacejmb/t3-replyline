@@ -114,7 +114,7 @@ def test_config_defaults_update_and_page_config() -> None:
     config.config_file().write_text(json.dumps({"tts": {"kokoro": {"model": "/m"}}, "cache": {"yawnMin": 5}}))
     cfg = config.load()
     assert cfg["tts"]["kokoro"] == {"speed": 1.2, "model": "/m"}  # nested merge keeps defaults
-    assert cfg["cache"] == {"showAfterMin": 15, "yawnMin": 5}
+    assert cfg["cache"] == {"showAfterMin": "25%", "yawnMin": 5}
     new = config.update({"tts": {"favorites": ["a:b"], "default": "a:b"}})
     assert new["tts"]["favorites"] == ["a:b"] and new["tts"]["kokoro"]["model"] == "/m"
     on_disk = json.loads(config.config_file().read_text())
