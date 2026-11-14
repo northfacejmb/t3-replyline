@@ -105,6 +105,11 @@ a small page from a local server (`127.0.0.1`), published over HTTPS by `tailsca
 T3's own database read-only. Each reply gets its own random 10-character link, and only that link
 can read that reply. Details and the security rules are in [AGENTS.md](AGENTS.md).
 
+## Known limit
+
+T3 Code shows the widget above the reply, not below it. A fix needs a change in T3; the plan is in
+[docs/widget-below-reply.md](docs/widget-below-reply.md).
+
 ## Settings
 
 `~/.config/replyline/config.json`. Change it with `replyline config get|set|unset`. Edits apply
