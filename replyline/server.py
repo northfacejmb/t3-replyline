@@ -1,7 +1,8 @@
 """Replyline HTTP server (stdlib). Bound to 127.0.0.1; Tailscale serve publishes it over HTTPS.
 
 GET  /<code>                 widget page (iframed into the reply by html_render)
-GET  /hls.m3u8?c=<code>      HLS playlist; grows sentence by sentence (iOS)
+GET  /hls.m3u8?c=<code>&v=<voice>  HLS playlist; grows sentence by sentence (iOS).
+                             Audio endpoints take v=<engine>:<voice>; unknown voices fall back to the default.
 GET  /seg/<i>.ts?c=<code>    one HLS segment (MPEG-TS, AAC)
 GET  /say?c=<code>           whole reply as one m4a (browsers without HLS, e.g. T3 desktop)
 GET  /text?c=<code>          the cleaned text that is spoken
@@ -9,6 +10,9 @@ GET  /timing.json?c=<code>   sentences with start/duration (transcript highlight
 GET  /stats.json?c=<code>    context, cache, duration, model, files
 GET  /latest.json?c=<code>   newest user message id in the thread (pause on new message)
 GET  /handoff.json?c=<code>  hand-off preview
+GET  /voices.json?c=<code>   voices of the installed engines, favorites, default, key status, prices
+GET  /sample?c=<code>&v=<voice>  a short sample in that voice (m4a, cached on disk)
+POST /voice-settings?c=<code>&v=<voice>&star=1|0&default=1  star/unstar, set default (header X-Replyline: 1)
 POST /handoff?c=<code>       /clear + hand off (header X-Replyline: 1)
 POST /prepare?thread=&turn=  start synthesis, return the turn's code (local token only; hooks)
 
@@ -22,7 +26,7 @@ import json
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, quote, urlparse
 
 from replyline import audio, config, paths, security, t3db, tts
 from replyline.speech import timing
@@ -87,6 +91,22 @@ class Handler(BaseHTTPRequestHandler):
             if self.headers.get(security.ACTION_HEADER) != "1" or not code:
                 return self.send(403, b"forbidden", "text/plain")
             return self.send(200, json.dumps(start_handoff(thread, turn)).encode(), "application/json")
+        if path == "/voice-settings":
+            if self.headers.get(security.ACTION_HEADER) != "1" or not code:
+                return self.send(403, b"forbidden", "text/plain")
+            qs = parse_qs(urlparse(self.path).query)
+            star = qs.get("star", [None])[0]
+            try:
+                patch = tts.favorites_patch(
+                    config.load()["tts"],
+                    qs.get("v", [""])[0],
+                    star=None if star is None else star == "1",
+                    make_default=qs.get("default", [""])[0] == "1",
+                )
+            except ValueError as e:
+                return self.send(400, str(e).encode(), "text/plain")
+            config.update({"tts": patch})
+            return self.send(200, json.dumps(patch).encode(), "application/json")
         if path == "/prepare" and code is None:  # local token only
             audio.job(thread, turn)
             return self.send(200, codes().code_for(thread, turn).encode(), "text/plain")
@@ -112,7 +132,17 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(200, json.dumps(handoff(thread, turn)).encode(), "application/json")
             if path == "/stats.json":
                 return self.send(200, json.dumps(turn_stats(thread, turn)).encode(), "application/json")
-            j = audio.job(thread, turn)
+            tts_cfg = config.load()["tts"]
+            if path == "/voices.json":
+                return self.send(200, json.dumps(tts.catalog(tts_cfg)).encode(), "application/json")
+            v = parse_qs(urlparse(self.path).query).get("v", [None])[0]
+            if path == "/sample":
+                if not v or not tts.valid(tts_cfg, v):
+                    return self.send(404, b"unknown voice", "text/plain")
+                return self.send_bytes(audio.sample(v).read_bytes(), "audio/mp4")
+            voice = tts.resolve(tts_cfg, v)
+            q += "&v=" + quote(voice, safe=":")
+            j = audio.job(thread, turn, voice)
             if path == "/timing.json":
                 _, text, _ = audio.reply_state(thread, turn)
                 body = json.dumps({"complete": j.complete, "chunks": timing(text, j.timeline)})
@@ -168,7 +198,7 @@ def serve(port: int | None = None, host: str = "127.0.0.1") -> None:
             print(f"tts warm-up failed: {e}", flush=True)
 
     threading.Thread(target=warm, daemon=True).start()
-    threading.Thread(target=audio.purge_loop, args=({security.CODES_NAME},), daemon=True).start()
+    threading.Thread(target=audio.purge_loop, args=({security.CODES_NAME, audio.SAMPLES},), daemon=True).start()
     print(f"replyline on http://{host}:{port}", flush=True)
     ThreadingHTTPServer((host, port), Handler).serve_forever()
 

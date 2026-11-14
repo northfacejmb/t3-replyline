@@ -126,7 +126,27 @@ def default_voice(tts_cfg: dict) -> str:
 
 def resolve(tts_cfg: dict, voice_id: str | None) -> str:
     """The requested voice when it is usable, else the default."""
-    return voice_id if voice_id and valid(tts_cfg, voice_id) else default_voice(tts_cfg)
+    default = default_voice(tts_cfg)
+    return voice_id if voice_id and voice_id != default and valid(tts_cfg, voice_id) else default
+
+
+def favorites_patch(tts_cfg: dict, voice_id: str, star: bool | None = None, make_default: bool = False) -> dict:
+    """The `tts` config patch to star/unstar a voice and/or make it the default.
+
+    The default is always a favorite: making a voice default stars it, and unstarring the default is ignored.
+    Raises ValueError when starring or defaulting a voice that is not usable.
+    """
+    if (star or make_default) and not valid(tts_cfg, voice_id):
+        raise ValueError("unknown voice")
+    default = voice_id if make_default else default_voice(tts_cfg)
+    favs = list(tts_cfg.get("favorites") or [])
+    if (star or make_default) and voice_id not in favs:
+        favs.append(voice_id)
+    if star is False and voice_id != default:
+        favs = [f for f in favs if f != voice_id]
+    if default not in favs:
+        favs.insert(0, default)
+    return {"favorites": favs, "default": default}
 
 
 def catalog(tts_cfg: dict) -> dict:
