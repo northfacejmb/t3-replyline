@@ -33,3 +33,4 @@ line-length = 120
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+markers = ["smoke: runs against a copy of the real T3 database (skipped when it is absent)"]
