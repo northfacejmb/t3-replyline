@@ -6,6 +6,7 @@ Tables (projections of T3's event log):
   orchestration_v2_projection_runs            status, requested_at, completed_at, ordinal
   orchestration_v2_projection_provider_turns  node_id = node:run:<urlencoded run_id>:root, payload.tokenUsage
   orchestration_v2_projection_checkpoints     payload.files [{path, kind, additions, deletions}]
+  orchestration_v2_projection_provider_threads provider_thread_id ends in native-thread:<provider session id>, thread_id
   orchestration_v2_projection_threads         payload: projectId, modelSelection, worktreePath, title
 
 Messages sent by an agent through the CLI have createdBy=agent; they are not "prompts".
@@ -54,6 +55,19 @@ def newest_prompt(thread: str) -> tuple[str, str | None, str | None] | None:
             " order by updated_at desc, message_id desc limit 1",
             (thread,),
         ).fetchone()
+
+
+def thread_for_native(native_id: str) -> str | None:
+    """T3 thread that runs the provider's own session/thread id (e.g. a Codex `session_id`)."""
+    tail = f"native-thread:{native_id}"
+    with db() as c:
+        row = c.execute(
+            "select thread_id from orchestration_v2_projection_provider_threads"
+            " where thread_id is not null and substr(provider_thread_id, -length(?1)) = ?1"
+            " order by updated_at desc limit 1",
+            (tail,),
+        ).fetchone()
+    return row[0] if row else None
 
 
 def latest_user_message(thread: str) -> str | None:

@@ -1,18 +1,40 @@
 """`/clear` + hand off: point a fresh session at this thread instead of re-reading a cold cache.
 
-Claude sessions are reset in place (`t3 thread send <thread> /clear --wait`, then the
-hand-off text). Other providers get a new thread in the same project.
+Three paths, best first:
+1. `t3 thread send` has a fresh-context flag (feature-detected in `--help`, cached): send the hand-off
+   text to the same thread with fresh context. Works for every provider. T3's CLI has no such flag
+   yet (T3 only exposes `freshContext` over WebSocket and the MCP tool), so this lights up by itself.
+2. Claude: reset the session in place (literal /clear, wait, then the hand-off text).
+3. Other providers: a new thread in the same project.
 """
 
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 import threading
 
 from replyline import paths, t3db
 
 CLIP = 6000  # chars kept from each quoted message
+_FRESH_FLAG = re.compile(r"--(fresh[\w-]*)")
+_flag_cache: dict[str, str | None] = {}
+
+
+def fresh_context_flag() -> str | None:
+    """The `t3 thread send` flag that starts a new provider session (boolean, e.g. --fresh-context), if any."""
+    cli = str(paths.t3_cli())
+    if cli not in _flag_cache:
+        try:
+            r = subprocess.run(
+                [cli, "thread", "send", "--help"], capture_output=True, text=True, timeout=15, check=False
+            )
+        except (OSError, subprocess.SubprocessError):
+            return None  # not cached: the CLI may come back
+        m = _FRESH_FLAG.search(r.stdout + r.stderr)
+        _flag_cache[cli] = f"--{m.group(1)}" if m else None
+    return _flag_cache[cli]
 
 
 def same_thread_clear(provider: str | None) -> bool:
@@ -28,12 +50,12 @@ def _quote(x: str) -> str:
     return "\n".join("> " + line for line in _clip(x).splitlines())
 
 
-def compose(thread: str, t: dict, asked: str, reply: str) -> dict:
-    """Pure: the hand-off message and where it goes."""
+def compose(thread: str, t: dict, asked: str, reply: str, fresh: bool = False) -> dict:
+    """Pure: the hand-off message and where it goes. `fresh`: the CLI can start a fresh session in place."""
     title = t.get("title") or "previous thread"
     sel = t.get("modelSelection") or {}
     provider = sel.get("instanceId") or t.get("providerInstanceId")
-    same = same_thread_clear(provider)
+    same = fresh or same_thread_clear(provider)
     if same:
         parts = [
             "I cleared this session because its prompt cache was cold. Continue the work from here.",
@@ -65,7 +87,7 @@ def compose(thread: str, t: dict, asked: str, reply: str) -> dict:
 
 def handoff(thread: str, turn: str) -> dict:
     t, asked, reply = t3db.exchange(thread, turn)
-    return compose(thread, t, asked, reply) if t else {}
+    return compose(thread, t, asked, reply, fresh_context_flag() is not None) if t else {}
 
 
 def start_handoff(thread: str, turn: str) -> dict:
@@ -73,6 +95,19 @@ def start_handoff(thread: str, turn: str) -> dict:
     if not h.get("project"):
         return {"error": "thread not found"}
     cli = str(paths.t3_cli())
+    flag = fresh_context_flag()
+    if flag:
+        r = subprocess.run(
+            [cli, "thread", "send", flag, thread, "-"],
+            input=h["text"],
+            capture_output=True,
+            text=True,
+            timeout=60,
+            check=False,
+        )
+        if r.returncode != 0:
+            return {"error": (r.stderr or r.stdout).strip()[-300:]}
+        return {"ok": True, "same": True}
     if h["same"]:
 
         def run() -> None:
