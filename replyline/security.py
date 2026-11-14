@@ -53,7 +53,8 @@ def local_token() -> str:
 
 
 def token_ok(header: str | None) -> bool:
-    return bool(header) and secrets.compare_digest(header, local_token())
+    # compare bytes: compare_digest raises TypeError on non-ASCII str, and a bad header must just fail
+    return bool(header) and secrets.compare_digest(header.encode(), local_token().encode())
 
 
 class Codes:

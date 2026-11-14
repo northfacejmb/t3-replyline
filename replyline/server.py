@@ -3,7 +3,7 @@
 GET  /<code>                 widget page (iframed into the reply by html_render)
 GET  /hls.m3u8?c=<code>&v=<voice>  HLS playlist; grows sentence by sentence (iOS).
                              Audio endpoints take v=<engine>:<voice>; unknown voices fall back to the default.
-GET  /seg/<i>.ts?c=<code>    one HLS segment (MPEG-TS, AAC)
+GET  /seg/<i>.ts?c=<code>&v=<voice>  one HLS segment (MPEG-TS, AAC)
 GET  /say?c=<code>           whole reply as one m4a (browsers without HLS, e.g. T3 desktop)
 GET  /text?c=<code>          the cleaned text that is spoken
 GET  /timing.json?c=<code>   sentences with start/duration (transcript highlight)
@@ -162,10 +162,17 @@ class Handler(BaseHTTPRequestHandler):
 
     def send_bytes(self, body: bytes, mime: str) -> None:
         rng = self.headers.get("Range", "")
-        if rng.startswith("bytes="):
+        if rng.startswith("bytes=") and body:
             lo_s, _, hi_s = rng[6:].partition("-")
-            lo = int(lo_s or 0)
-            hi = min(int(hi_s) if hi_s else len(body) - 1, len(body) - 1)
+            try:
+                if lo_s:  # bytes=lo- or bytes=lo-hi
+                    lo, hi = int(lo_s), min(int(hi_s) if hi_s else len(body) - 1, len(body) - 1)
+                else:  # bytes=-N: the last N bytes (RFC 9110 suffix range)
+                    lo, hi = max(len(body) - int(hi_s), 0), len(body) - 1
+            except ValueError:
+                return self.send(200, body, mime)  # unparsable Range: ignore it
+            if lo > hi or lo < 0:
+                return self.send(416, b"", mime, {"Content-Range": f"bytes */{len(body)}"})
             return self.send(206, body[lo : hi + 1], mime, {"Content-Range": f"bytes {lo}-{hi}/{len(body)}"})
         self.send(200, body, mime)
 

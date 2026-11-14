@@ -6,8 +6,6 @@ import threading
 from pathlib import Path
 from types import SimpleNamespace
 
-import pytest
-
 from replyline import security
 from replyline.security import CODE_LEN, CODE_RE, Codes
 
@@ -100,10 +98,6 @@ class TestToken:
         assert not security.token_ok("")
         assert not security.token_ok(None)
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="replyline/security.py:56 secrets.compare_digest raises TypeError on a non-ASCII header; should be False",
-    )
     def test_token_ok_non_ascii_header_is_rejected_not_raised(self, env: SimpleNamespace) -> None:
         security.local_token()
         assert security.token_ok("tökén") is False

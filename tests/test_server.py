@@ -71,6 +71,12 @@ class TestAccess:
         assert server_client.get(f"/stats.json?{scenario.query}", bad).status == 403
         assert server_client.post(f"/prepare?{scenario.query}", bad).status == 403
 
+    def test_non_ascii_token_forbidden(self, server_client: Client, scenario: Turn) -> None:
+        security.local_token()
+        bad = {security.TOKEN_HEADER: "tökén"}  # http.client sends it latin-1 encoded
+        assert server_client.get(f"/stats.json?{scenario.query}", bad).status == 403
+        assert server_client.post(f"/prepare?{scenario.query}", bad).status == 403
+
     def test_token_reaches_raw_thread_without_cors(
         self, server_client: Client, scenario: Turn, token: dict[str, str]
     ) -> None:
@@ -149,6 +155,8 @@ class FakeT3:
         self.done = threading.Event()
 
     def run(self, args: list[str], input: str | None = None, **_: object) -> SimpleNamespace:
+        if "--help" in args:  # handoff's fresh-context feature check: this CLI has no such flag
+            return SimpleNamespace(returncode=0, stdout="Usage: t3 thread send [--wait] [--json]", stderr="")
         self.calls.append((args, input))
         if "--wait" not in args and args[2:3] == ["send"]:
             self.done.set()
@@ -161,6 +169,7 @@ class FakeT3:
 def fake_t3(monkeypatch: pytest.MonkeyPatch) -> FakeT3:
     fake = FakeT3(stdout=json.dumps({"threadId": "new-thread"}))
     monkeypatch.setattr(handoff_mod, "subprocess", SimpleNamespace(run=fake.run))
+    monkeypatch.setattr(handoff_mod, "_flag_cache", {})
     return fake
 
 
@@ -275,7 +284,7 @@ class TestAudio:
         assert lines[0] == "#EXTM3U"
         assert "#EXT-X-PLAYLIST-TYPE:VOD" in lines and lines[-1] == "#EXT-X-ENDLIST"
         segs = [x for x in lines if x.startswith("seg/")]
-        assert segs and segs[0] == f"seg/0.ts?c={code}"
+        assert segs and segs[0] == f"seg/0.ts?c={code}&v=fake:v"  # segments keep the voice
         dur = float(next(x for x in lines if x.startswith("#EXTINF:")).split(":")[1].rstrip(","))
         assert 1.5 < dur < 2.5
 
@@ -309,14 +318,15 @@ class TestAudio:
         assert clamped.headers["content-range"] == f"bytes {n - 10}-{n - 1}/{n}"
         assert clamped.body == full.body[-10:]
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="replyline/server.py:137-138 treats 'bytes=-N' (last N bytes) as 0-N; RFC 7233 says the final N bytes",
-    )
     def test_say_suffix_range(self, server_client: Client, code: str) -> None:
         full = server_client.get(f"/say?c={code}")
+        n = len(full.body)
         r = server_client.get(f"/say?c={code}", {"Range": "bytes=-10"})
+        assert r.status == 206
+        assert r.headers["content-range"] == f"bytes {n - 10}-{n - 1}/{n}"
         assert r.body == full.body[-10:]
+        whole = server_client.get(f"/say?c={code}", {"Range": f"bytes=-{n + 500}"})
+        assert whole.headers["content-range"] == f"bytes 0-{n - 1}/{n}" and whole.body == full.body
 
     def test_segment_is_decodable(
         self, server_client: Client, code: str, tmp_path_factory: pytest.TempPathFactory
