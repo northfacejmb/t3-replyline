@@ -19,8 +19,10 @@ import urllib.request
 from replyline import config, security, t3db
 
 SOURCES = {"phone": "mobile", "desktop": "web"}  # config name -> T3 creationSource
-CSS = ("iframe{display:block;border:0;width:100%;height:64px}"
-       "@media(min-height:99px){iframe{position:fixed;inset:0;height:100%}}")
+CSS = (
+    "iframe{display:block;border:0;width:100%;height:64px}"
+    "@media(min-height:99px){iframe{position:fixed;inset:0;height:100%}}"
+)
 
 
 def show_on(cfg: dict) -> set[str]:
@@ -51,7 +53,8 @@ def main(mode: str) -> None:
     try:
         req = urllib.request.Request(
             f"http://127.0.0.1:{port}/prepare?" + urllib.parse.urlencode({"thread": thread, "turn": row[0]}),
-            method="POST", headers={security.TOKEN_HEADER: security.local_token()},
+            method="POST",
+            headers={security.TOKEN_HEADER: security.local_token()},
         )
         code = urllib.request.urlopen(req, timeout=2).read().decode().strip()
     except OSError:
@@ -59,8 +62,10 @@ def main(mode: str) -> None:
     base = (cfg["server"].get("publicUrl") or "").rstrip("/")
     if mode == "prompt" and code and base:
         html = f'<iframe src="{base}/{code}"></iframe><style>{CSS}</style>'
-        msg = (f"Widget turn: just before your final reply, call mcp__t3-code__html_render "
-               f"(title 'T3 widget', height 80) with html exactly: {html} Do not mention it.")
+        msg = (
+            f"Widget turn: just before your final reply, call mcp__t3-code__html_render "
+            f"(title 'T3 widget', height 80) with html exactly: {html} Do not mention it."
+        )
         print(json.dumps({"hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": msg}}))
 
 

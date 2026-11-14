@@ -66,7 +66,9 @@ def encode(samples: np.ndarray, rate: int, out: Path, fmt: str, offset: float = 
 def probe_duration(path: Path) -> float | None:
     real = subprocess.run(
         ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(path)],
-        capture_output=True, text=True, check=False,
+        capture_output=True,
+        text=True,
+        check=False,
     ).stdout.strip()
     return float(real) if real else None
 
@@ -168,8 +170,11 @@ class Job:
 
 def playlist(durations: list[float], complete: bool, qs: str) -> str:
     lines = [
-        "#EXTM3U", "#EXT-X-VERSION:3", f"#EXT-X-TARGETDURATION:{int(SEG_MAX) + 1}",
-        "#EXT-X-MEDIA-SEQUENCE:0", "#EXT-X-PLAYLIST-TYPE:" + ("VOD" if complete else "EVENT"),
+        "#EXTM3U",
+        "#EXT-X-VERSION:3",
+        f"#EXT-X-TARGETDURATION:{int(SEG_MAX) + 1}",
+        "#EXT-X-MEDIA-SEQUENCE:0",
+        "#EXT-X-PLAYLIST-TYPE:" + ("VOD" if complete else "EVENT"),
         "#EXT-X-START:TIME-OFFSET=0,PRECISE=YES",
     ]
     for i, d in enumerate(durations):

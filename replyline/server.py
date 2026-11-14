@@ -67,9 +67,16 @@ class Handler(BaseHTTPRequestHandler):
     def do_OPTIONS(self) -> None:
         if not self.cors_ok():
             return self.send(403, b"forbidden", "text/plain")
-        self.send(204, b"", "text/plain", {"Access-Control-Allow-Methods": "GET, POST",
-                                           "Access-Control-Allow-Headers": security.ACTION_HEADER,
-                                           "Access-Control-Max-Age": "600"})
+        self.send(
+            204,
+            b"",
+            "text/plain",
+            {
+                "Access-Control-Allow-Methods": "GET, POST",
+                "Access-Control-Allow-Headers": security.ACTION_HEADER,
+                "Access-Control-Max-Age": "600",
+            },
+        )
 
     def do_POST(self) -> None:
         thread, turn, code = self.resolve()
@@ -98,8 +105,9 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/text":
                 return self.send(200, audio.reply_state(thread, turn)[1].encode(), "text/plain; charset=utf-8")
             if path == "/latest.json":
-                return self.send(200, json.dumps({"turn": t3db.latest_user_message(thread)}).encode(),
-                                 "application/json")
+                return self.send(
+                    200, json.dumps({"turn": t3db.latest_user_message(thread)}).encode(), "application/json"
+                )
             if path == "/handoff.json":
                 return self.send(200, json.dumps(handoff(thread, turn)).encode(), "application/json")
             if path == "/stats.json":

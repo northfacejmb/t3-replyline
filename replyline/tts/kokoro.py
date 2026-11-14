@@ -21,8 +21,10 @@ class Kokoro(Engine):
 
     def files(self) -> tuple[Path, Path]:
         d = paths.data_dir()
-        return (Path(self.cfg.get("model") or d / MODEL).expanduser(),
-                Path(self.cfg.get("voices") or d / VOICES).expanduser())
+        return (
+            Path(self.cfg.get("model") or d / MODEL).expanduser(),
+            Path(self.cfg.get("voices") or d / VOICES).expanduser(),
+        )
 
     def model(self):
         model, voices = self.files()
@@ -39,7 +41,9 @@ class Kokoro(Engine):
 
     def synth(self, sentence: str) -> tuple[np.ndarray, int]:
         samples, rate = self.model().create(
-            sentence, voice=self.cfg.get("voice") or "bm_fable", speed=float(self.cfg.get("speed") or 1.0),
+            sentence,
+            voice=self.cfg.get("voice") or "bm_fable",
+            speed=float(self.cfg.get("speed") or 1.0),
             lang=self.cfg.get("lang") or "en-us",
         )
         return np.asarray(samples, dtype=np.float32), int(rate)

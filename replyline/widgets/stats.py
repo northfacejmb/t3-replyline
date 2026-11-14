@@ -22,7 +22,9 @@ def shape(facts: dict) -> dict:
         u = p.get("tokenUsage") or {}
         m = p.get("model")
         out.update(
-            used=u.get("usedTokens"), max=u.get("maxTokens"), out=u.get("outputTokens"),
+            used=u.get("usedTokens"),
+            max=u.get("maxTokens"),
+            out=u.get("outputTokens"),
             cacheExpires=u.get("promptCacheExpiresAt"),
             model=(m.get("model") if isinstance(m, dict) else m),
         )
@@ -30,7 +32,11 @@ def shape(facts: dict) -> dict:
     for checkpoint in facts.get("files") or []:
         for item in checkpoint or []:
             if isinstance(item, dict) and item.get("path"):
-                files[item["path"]] = {"p": item["path"], "k": item.get("kind", ""),
-                                       "a": item.get("additions", 0), "d": item.get("deletions", 0)}
+                files[item["path"]] = {
+                    "p": item["path"],
+                    "k": item.get("kind", ""),
+                    "a": item.get("additions", 0),
+                    "d": item.get("deletions", 0),
+                }
     out["files"] = list(files.values())
     return out
