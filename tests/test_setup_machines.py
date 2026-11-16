@@ -107,6 +107,17 @@ def test_status_lines(home: Path) -> None:
     assert "Installing on 2 machines" in text and "copy: nope" in text and "/x.log" in text
 
 
+def test_status_lines_point_to_the_sudo_fix(home: Path) -> None:
+    from replyline.setup import tailscale
+
+    err = f"setup: replyline: {tailscale.NEEDS_ROOT}: run once `sudo tailscale serve --bg --https=5188 …`"
+    jobs = [machines.Job("box", ok=False, error=err, log=Path("/box.log")), machines.Job("pi", ok=True)]
+    text = "\n".join(machines.status_lines(jobs, 80, done=True))
+    assert "Enter next: fix tailscale" in text
+    assert "tailscale serve needs sudo (next screen)" in text
+    assert "/box.log" not in text
+
+
 def test_record_machine_dedupes(home: Path) -> None:
     r = FakeRunner()
     wizard.record_machine("box", "~/a", r)
