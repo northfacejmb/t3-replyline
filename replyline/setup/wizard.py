@@ -7,6 +7,7 @@ a question that has no safe default stops with an error naming the flag to pass.
 from __future__ import annotations
 
 import argparse
+import shlex
 import sys
 from collections.abc import Callable
 from pathlib import Path
@@ -272,10 +273,16 @@ def run_setup(args: argparse.Namespace, argv: list[str], runner: Runner) -> int:
         if args.key_test and not runner.dry_run:
             test_tts(engine, voice, settings, runner)
     if use_ts:
-        r = runner.run(tailscale.serve_cmd(port))
-        if not r.ok:
-            raise SetupError(f"tailscale serve failed: {r.err.strip() or r.out.strip()}")
-        say(f"tailscale: {url} -> {tailscale.target(port)}")
+        if not runner.dry_run and tailscale.serving(runner, port):
+            say(f"tailscale: {url} -> {tailscale.target(port)} (already serving)")
+        else:
+            r = runner.run(tailscale.serve_cmd(port))
+            if not r.ok:
+                msg = r.err.strip() or r.out.strip()
+                if tailscale.denied(msg):
+                    raise SetupError(f"{tailscale.NEEDS_ROOT}: run once `sudo {shlex.join(tailscale.serve_cmd(port))}`")
+                raise SetupError(f"tailscale serve failed: {msg}")
+            say(f"tailscale: {url} -> {tailscale.target(port)}")
     if want_service:
         if runner.http_status(f"http://127.0.0.1:{port}/") is not None and not service.running(runner):
             say(f"warning: something already answers on port {port}; stop it first or the service cannot bind")

@@ -35,6 +35,14 @@ def serve_cmd(port: int) -> list[str]:
     return ["tailscale", "serve", "--bg", f"--https={port}", target(port)]
 
 
+NEEDS_ROOT = "tailscale serve needs root on this machine"
+
+
+def denied(output: str) -> bool:
+    """`tailscale serve` refused because this user is not root or the Tailscale operator (Linux)."""
+    return "Access denied" in output or "--operator" in output
+
+
 def serve_off_cmd(port: int) -> list[str]:
     return ["tailscale", "serve", f"--https={port}", "off"]
 

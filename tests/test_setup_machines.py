@@ -125,3 +125,39 @@ def test_setup_machines_dry_run_lists_plan(home: Path) -> None:
     assert cli.main(["setup", "--machines", "--dry-run"], r) == 0
     assert "  box: not installed" in r.lines
     assert any(ln.startswith("would run: rsync") for ln in r.lines)
+
+
+def test_tailscale_denied_offers_sudo_then_retries(home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from replyline.setup import tailscale, tui
+
+    found = [{**got_row(), "state": "not installed", "online": True}]
+    monkeypatch.setattr(machines, "candidates", lambda r, d: found)
+    monkeypatch.setattr(tui, "checklist", lambda *a, **k: ["box"])
+    monkeypatch.setattr(tui, "confirm", lambda *a, **k: True)
+    rounds = iter([False, True])
+
+    def screen(hosts: list[str], *a: object) -> list[machines.Job]:
+        ok = next(rounds)
+        err = "" if ok else f"setup: replyline: {tailscale.NEEDS_ROOT}: run once `sudo …`"
+        return [machines.Job(h, ok=ok, error=err) for h in hosts]
+
+    monkeypatch.setattr(machines, "_install_screen", screen)
+    r = FakeRunner(interactive=True)
+    jobs = machines.run(ANSWERS, "~/t3-replyline", r, lambda *a: None)
+    assert [j.ok for j in jobs] == [True]
+    sudo = [c for c in r.calls if c[-1].startswith("sudo ")]
+    assert sudo == [["ssh", "-o", "ConnectTimeout=10", "-t", "box",
+                     "sudo tailscale serve --bg --https=5188 http://127.0.0.1:5188"]]  # fmt: skip
+    assert "set --operator" not in " ".join(sudo[0])  # never takes the operator from another user
+
+
+def test_t3_cli_falls_back_to_newest_runtime(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from replyline import paths
+
+    monkeypatch.delenv("T3CODE_CLI_PATH", raising=False)
+    monkeypatch.setattr(paths, "HOME", tmp_path)
+    assert paths.t3_cli() == tmp_path / ".t3" / "bin" / "t3"
+    for v in ("0.1.7", "0.1.10", "0.1.9"):
+        (tmp_path / ".t3" / "runtime" / "versions" / v).mkdir(parents=True)
+        (tmp_path / ".t3" / "runtime" / "versions" / v / "t3").write_text("")
+    assert paths.t3_cli() == tmp_path / ".t3" / "runtime" / "versions" / "0.1.10" / "t3"

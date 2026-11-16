@@ -39,4 +39,15 @@ def t3_db() -> Path:
 
 
 def t3_cli() -> Path:
-    return Path(os.environ.get("T3CODE_CLI_PATH") or HOME / ".t3" / "bin" / "t3")
+    """~/.t3/bin/t3, else the newest ~/.t3/runtime/versions/<v>/t3 (Linux hosts started over SSH have only that)."""
+    if os.environ.get("T3CODE_CLI_PATH"):
+        return Path(os.environ["T3CODE_CLI_PATH"])
+    default = HOME / ".t3" / "bin" / "t3"
+    if default.exists():
+        return default
+    found = sorted((HOME / ".t3" / "runtime" / "versions").glob("*/t3"), key=lambda f: _version(f.parent.name))
+    return found[-1] if found else default
+
+
+def _version(name: str) -> tuple[int, ...]:
+    return tuple(int(x) if x.isdigit() else -1 for x in name.split("."))
