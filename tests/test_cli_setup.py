@@ -144,6 +144,17 @@ def test_paid_engine_key_name_override(home: Path, paid: dict) -> None:
     assert cfg(home)["tts"]["gateway"]["key"] == "my-gw"
 
 
+def test_paid_engine_keeps_a_key_already_set(home: Path, paid: dict, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A rerun (or a remote setup after `config set-key`) keeps the stored key instead of asking."""
+    from replyline import secrets
+
+    monkeypatch.setattr(secrets, "describe", lambda n: {"set": n == "ai-gateway"})
+    r = FakeRunner()
+    assert cli.main(PAID, r) == 0
+    assert "key 'ai-gateway': already set" in r.out
+    assert paid == {"tested": [{"engine": "gateway", "voice": "Puck", "speed": 1.0}]}
+
+
 def test_paid_engine_failed_test_call_errors(
     home: Path, paid: dict, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:

@@ -70,20 +70,39 @@ def targets(runner: Runner) -> list[dict]:
     return sorted(by.values(), key=lambda t: ("t3" not in t["sources"], t["name"].lower()))
 
 
-def ssh(host: str, remote_cmd: str, *, tty: bool = False) -> list[str]:
-    return ["ssh", "-o", "ConnectTimeout=10", *(["-t"] if tty else []), host, remote_cmd]
+def ssh(host: str, remote_cmd: str, *, tty: bool = False, batch: bool = False) -> list[str]:
+    """batch: never prompt (no password, no host-key question), so a TUI can run it in the background."""
+    opts = ["-o", "ConnectTimeout=10", *(["-o", "BatchMode=yes"] if batch else [])]
+    return ["ssh", *opts, *(["-t"] if tty else []), host, remote_cmd]
 
 
-def install_cmds(host: str, repo: Path, remote_dir: str, setup_args: list[str], tty: bool) -> list[list[str]]:
+def install_cmds(
+    host: str, repo: Path, remote_dir: str, setup_args: list[str], tty: bool, batch: bool = False
+) -> list[list[str]]:
     """Copy the repo, `uv sync`, then run setup there with the same flags."""
     d = rpath(remote_dir)
     excludes = [f"--exclude={e}" for e in RSYNC_EXCLUDES]
     target = f"{host}:{remote_dir.rstrip('/')}/"
+    rsh = ["-e", "ssh -o BatchMode=yes -o ConnectTimeout=10"] if batch else []
     return [
-        ssh(host, f"mkdir -p {d}"),
-        ["rsync", "-az", *excludes, f"{repo}/", target],
-        ssh(host, f"{REMOTE_PATH}; cd {d} && uv sync --quiet"),
-        ssh(host, f"{rpath(remote_bin(remote_dir))} setup {shlex.join(setup_args)}".rstrip(), tty=tty),
+        ssh(host, f"mkdir -p {d}", batch=batch),
+        ["rsync", "-az", *rsh, *excludes, f"{repo}/", target],
+        ssh(host, f"{REMOTE_PATH}; cd {d} && uv sync --quiet", batch=batch),
+        ssh(host, f"{rpath(remote_bin(remote_dir))} setup {shlex.join(setup_args)}".rstrip(), tty=tty, batch=batch),
+    ]
+
+
+def probe_cmd(host: str, remote_dir: str) -> list[str]:
+    """Prints `installed` or `absent`; fails (255) when ssh cannot log in without a prompt."""
+    b = rpath(remote_bin(remote_dir))
+    return [
+        "ssh",
+        "-o",
+        "BatchMode=yes",
+        "-o",
+        "ConnectTimeout=5",
+        host,
+        f"test -x {b} && echo installed || echo absent",
     ]
 
 
@@ -92,10 +111,10 @@ def push_config_cmd(host: str, remote_dir: str) -> list[str]:
     return ssh(host, f"{rpath(remote_bin(remote_dir))} config import -")
 
 
-def push_key_cmd(host: str, remote_dir: str, name: str, ref: str | None) -> list[str]:
+def push_key_cmd(host: str, remote_dir: str, name: str, ref: str | None, batch: bool = False) -> list[str]:
     """Literal keys travel on stdin, never on the command line."""
     tail = f"--ref {shlex.quote(ref)}" if ref else "--stdin"
-    return ssh(host, f"{rpath(remote_bin(remote_dir))} config set-key {shlex.quote(name)} {tail}")
+    return ssh(host, f"{rpath(remote_bin(remote_dir))} config set-key {shlex.quote(name)} {tail}", batch=batch)
 
 
 def forward_args(argv: list[str]) -> list[str]:

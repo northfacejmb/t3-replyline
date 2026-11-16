@@ -9,7 +9,6 @@ dependencies = [
   "soundfile>=0.12",
   "kokoro-onnx>=0.5",
   "keyring>=25",
-  "questionary>=2",
 ]
 
 [project.optional-dependencies]
