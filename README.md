@@ -58,6 +58,9 @@ each settings file it edits.
 ## Works on all your machines
 
 Install once, then add the other machines you run T3 Code on. Linux and macOS are supported.
+At the end of `setup`, a screen lists your T3-linked machines and Tailscale peers. Tick the ones
+you want and they install in parallel over SSH, with your answers. Open that screen again any time
+with `uv run replyline setup --machines`.
 
 ```sh
 uv run replyline hosts                                     # T3-linked environments + Tailscale peers
