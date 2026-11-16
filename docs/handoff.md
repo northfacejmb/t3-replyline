@@ -37,7 +37,7 @@ Name: **Replyline**. Command `replyline`, repo `t3-replyline` (private, Jeremy's
 8. Security as today; drop legacy sequential codes in the new repo.
 9. Tests: pytest units (text cleanup, codes/security, timing, hand-off text, stats, CLI flags) + smoke test against a COPY of statev2.sqlite + Codex hook test on a throwaway thread.
 10. Switch-over: point launchd/tailscale/hooks at the repo, remove old `say-*` files + old hook entries + `is.rebar.say-server`, verify with Jeremy on phone.
-Dependencies: system T3, Tailscale, ffmpeg, uv (installed). Python: numpy, soundfile, keyring, questionary, kokoro-onnx(+onnxruntime), optional piper-tts, pytest. Server/hooks/page stdlib/no-build. On this Mac reuse existing Kokoro model files from `~/sidekick-pair` (kokoro-v1.0.onnx, voices-v1.0.bin) instead of downloading. Voice `bm_fable`, speed 1.2.
+Dependencies: system T3, Tailscale, ffmpeg, uv (installed). Python: numpy, soundfile, keyring, kokoro-onnx(+onnxruntime), optional piper-tts, pytest. Server/hooks/page stdlib/no-build. On this Mac reuse existing Kokoro model files from `~/sidekick-pair` (kokoro-v1.0.onnx, voices-v1.0.bin) instead of downloading. Voice `bm_fable`, speed 1.2.
 Out of scope: T3 Connect mode, publishing, more harnesses, paid TTS adapters (Google/ElevenLabs/Azure), terminal support.
 
 ## Execution

@@ -15,6 +15,7 @@ uv sync
 uv run replyline setup --yes --engine kokoro --voice bm_fable --speed 1.2 \
   --kokoro-model PATH --kokoro-voices PATH --port 5188 --tailscale --service --claude --codex
 uv run replyline setup --dry-run ...          # prints the changes and makes none
+uv run replyline setup --machines             # TTY only: pick other machines, install in parallel
 uv run replyline doctor --json
 uv run replyline config get tts | config set context.red 250000 | config push HOST
 uv run replyline config set-key ai-gateway --ref 'op://vault/item/field'   # or --env NAME, --stdin
@@ -35,6 +36,7 @@ are ours when their command contains `replyline hook`.
 - `replyline/widget.html`: the page. It has no build step and is read on every request.
 - `replyline/hooks/`: `core.py` holds the shared logic. `claude.py` and `codex.py` are thin adapters.
 - `replyline/setup/`: setup, the service, Tailscale, harness files, remote installs and doctor. Every side effect goes through `runner.py`.
+  `tui.py` is the stdlib, cdb-style picker (pure `ListState`/`TextState`, tested without a terminal). `machines.py` is the install-on-other-machines screen.
 - `replyline/secrets.py`: API keys and key references.
 
 ## Add a TTS adapter
