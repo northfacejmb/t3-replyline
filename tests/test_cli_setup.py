@@ -186,3 +186,25 @@ def test_uninstall(home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     assert (home / ".config" / "replyline" / "config.json").exists()
     assert cli.main(["uninstall", "--yes", "--purge"], FakeRunner()) == 0
     assert not (home / ".config" / "replyline").exists()
+
+
+DENIED = "Access denied: serve config denied\nTo not require root, use 'sudo tailscale set --operator=$USER' once."
+
+
+def test_tailscale_denied_names_the_sudo_command(home: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    r = FakeRunner()
+    r.respond(["tailscale", "serve", "--bg"], Result(1, "", DENIED))
+    assert cli.main(full_flags(home), r) == 2
+    err = capsys.readouterr().err
+    assert tailscale.NEEDS_ROOT in err
+    assert "sudo tailscale serve --bg --https=5188 http://127.0.0.1:5188" in err
+
+
+def test_tailscale_already_serving_is_skipped(home: Path) -> None:
+    r = FakeRunner()
+    web = {"Web": {"mac.tail1.ts.net:5188": {"Handlers": {"/": {"Proxy": "http://127.0.0.1:5188"}}}}}
+    r.respond(["tailscale", "serve", "status", "--json"], Result(0, json.dumps(web)))
+    r.respond(["tailscale", "serve", "--bg"], Result(1, "", DENIED))  # would fail if it ran
+    assert cli.main(full_flags(home), r) == 0
+    assert not r.ran("tailscale", "serve", "--bg")
+    assert "(already serving)" in r.out

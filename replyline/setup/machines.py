@@ -7,6 +7,7 @@ Remote setup runs with `--yes` and the answers given here, so it never asks a qu
 
 from __future__ import annotations
 
+import shlex
 import threading
 import time
 from collections.abc import Callable
@@ -15,7 +16,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from replyline import config, paths, tts
-from replyline.setup import remote, tui
+from replyline.setup import remote, tailscale, tui
 from replyline.setup.runner import Runner
 
 OS_OK = ("", "linux", "macOS")
@@ -214,18 +215,47 @@ def run(answers: Answers, remote_dir: str, runner: Runner, record: Callable[[str
         ref, value = key_payload(answers.key)
         if (ref or value) and tui.confirm(f"Copy the {answers.key!r} key to these machines?"):
             key = (answers.key, ref, value)
+    record_ = lambda j: record(j.host, remote_dir, runner)
+    jobs = {j.host: j for j in _install_screen(picked, answers, remote_dir, runner, key, record_)}
+    blocked = [h for h, j in jobs.items() if j.ok is False and tailscale.NEEDS_ROOT in j.error]
+    if blocked and tui.confirm(f"Allow tailscale serve on {', '.join(blocked)}? (asks your sudo password)"):
+        fixed = [h for h in blocked if fix_tailscale(h, answers.port, runner)]
+        if fixed:
+            jobs.update({j.host: j for j in _install_screen(fixed, answers, remote_dir, runner, key, record_)})
+    for j in jobs.values():
+        say(f"  {'✓' if j.ok else '✗'} {j.host}: {'installed' if j.ok else j.error + f' (log {j.log})'}")
+    if any(j.ok for j in jobs.values()):
+        say(f"recorded in {config.config_file()}; `replyline config set` now pushes to them")
+    return list(jobs.values())
+
+
+def fix_tailscale(host: str, port: int, runner: Runner) -> bool:
+    """One-time `sudo tailscale serve` on the host, in this terminal so sudo can ask for the password.
+
+    This adds a serve entry only; it does not change the Tailscale operator (another user may own it).
+    """
+    cmd = "sudo " + shlex.join(tailscale.serve_cmd(port))
+    runner.say(f"{host}: {cmd}")
+    r = runner.run(remote.ssh(host, cmd, tty=True), tty=True)
+    if not r.ok:
+        runner.say(f"{host}: sudo tailscale serve failed (exit {r.code})")
+    return r.ok
+
+
+def _install_screen(
+    hosts: list[str],
+    answers: Answers,
+    remote_dir: str,
+    runner: Runner,
+    key: tuple[str, str | None, str | None] | None,
+    on_done: Callable[[Job], None],
+) -> list[Job]:
     with tui.screen(mouse=False) as s:
 
         def show(jobs: list[Job], finished: bool) -> None:
             s.draw(status_lines(jobs, s.size()[0], finished))
 
-        jobs = install_all(
-            picked, answers, remote_dir, runner, key, on_done=lambda j: record(j.host, remote_dir, runner), show=show
-        )
+        jobs = install_all(hosts, answers, remote_dir, runner, key, on_done=on_done, show=show)
         while not any(k in ("enter", "esc", "ctrl-c") for k in s.read_keys()):
             pass
-    for j in jobs:
-        say(f"  {'✓' if j.ok else '✗'} {j.host}: {'installed' if j.ok else j.error + f' (log {j.log})'}")
-    if any(j.ok for j in jobs):
-        say(f"recorded in {config.config_file()}; `replyline config set` now pushes to them")
     return jobs
