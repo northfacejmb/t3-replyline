@@ -138,15 +138,22 @@ def install_one(
     job.step, job.ok = "done", True
 
 
+def needs_sudo(job: Job) -> bool:
+    return job.ok is False and tailscale.NEEDS_ROOT in job.error
+
+
 def status_lines(jobs: list[Job], width: int, done: bool) -> list[str]:
+    blocked = done and any(needs_sudo(j) for j in jobs)
     head = f"{tui.BOLD}  ◆ Installing on {len(jobs)} machine{'s' if len(jobs) != 1 else ''}{tui.OFF}  "
-    head += f"{tui.DIM}{'Enter close' if done else 'working…'}{tui.OFF}"
+    head += f"{tui.DIM}{'Enter next: fix tailscale' if blocked else 'Enter close' if done else 'working…'}{tui.OFF}"
     lines = [head, ""]
     spin = "◐◓◑◒"[int(time.monotonic() * 6) % 4]
     col = max((len(j.host) for j in jobs), default=8)
     for j in jobs:
         if j.ok is True:
             mark, text = f"{tui.GREEN}✓{tui.OFF}", "installed"
+        elif needs_sudo(j):
+            mark, text = f"{tui.YELLOW}!{tui.OFF}", "tailscale serve needs sudo (next screen)"
         elif j.ok is False:
             mark, text = f"{tui.RED}✗{tui.OFF}", tui._fit(j.error, max(width - col - 10, 10))
         else:
@@ -155,7 +162,7 @@ def status_lines(jobs: list[Job], width: int, done: bool) -> list[str]:
             mark, text = f"{tui.CYAN}{spin}{tui.OFF}", trail if j.step != "queued" else "queued"
         lines.append(f"  {mark}  {j.host.ljust(col)}  {text}")
     if done:
-        failed = [j for j in jobs if j.ok is False]
+        failed = [j for j in jobs if j.ok is False and not needs_sudo(j)]
         lines.append("")
         for j in failed:
             lines.append(f"  {tui.DIM}{j.host} log: {j.log}{tui.OFF}")
@@ -217,7 +224,7 @@ def run(answers: Answers, remote_dir: str, runner: Runner, record: Callable[[str
             key = (answers.key, ref, value)
     record_ = lambda j: record(j.host, remote_dir, runner)
     jobs = {j.host: j for j in _install_screen(picked, answers, remote_dir, runner, key, record_)}
-    blocked = [h for h, j in jobs.items() if j.ok is False and tailscale.NEEDS_ROOT in j.error]
+    blocked = [h for h, j in jobs.items() if needs_sudo(j)]
     if blocked and tui.confirm(f"Allow tailscale serve on {', '.join(blocked)}? (asks your sudo password)"):
         fixed = [h for h in blocked if fix_tailscale(h, answers.port, runner)]
         if fixed:
