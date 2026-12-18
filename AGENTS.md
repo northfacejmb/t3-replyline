@@ -2,8 +2,7 @@
 
 Replyline adds a read-aloud player and turn stats under T3 Code replies. A harness hook tells the
 model to call `mcp__t3-code__html_render` with an iframe. The iframe loads the widget from a local
-server, which Tailscale publishes over HTTPS. The full design and the hard-won facts are in
-`docs/handoff.md`. Read that first.
+server, which Tailscale publishes over HTTPS.
 
 ## Setup and config: always use flags
 
